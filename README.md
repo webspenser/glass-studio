@@ -169,7 +169,7 @@ A design is described by a short request: where to start (a preset, a link, a qu
 
 ### Moving designs between the agent and the site
 
-- **Links.** Every result has a link that opens the design on the site. **Copy link** on the site gives a link the agent can start from.
+- **Links.** Every result has a link that opens the design on the site (the site must be deployed from a build that has link support; an older deployment ignores the link and opens normally). **Copy link** on the site gives a link the agent can start from.
 - **Preset folder.** One design per `.json` file, the same file **Export current as JSON** writes, so exported files can be dropped into the folder and files in it open on the site with **Import JSON…**. Nothing is overwritten unless asked: images get a counter in their name, and saving over a preset needs `overwrite`.
 
 `npm --prefix mcp run acceptance` runs the end-to-end checks (same picture as the site, links both ways, presets, video, no leftover Chrome).

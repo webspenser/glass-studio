@@ -53,6 +53,22 @@ export function stashPrevious(current: StudioState | null, storage: Store): void
   }
 }
 
+/**
+ * Going back: returns the kept design and keeps `current`, the design on
+ * screen, in its place. Nothing is thrown away, so going back a second time
+ * returns to where the user was. Null, and nothing changes, when no design is kept.
+ */
+export function swapPrevious(current: StudioState, storage: Store): StudioState | null {
+  const previous = takePrevious(storage);
+  if (!previous) return null;
+  try {
+    storage.setItem(PREVIOUS_KEY, JSON.stringify(current));
+  } catch {
+    /* storage full / private mode */
+  }
+  return previous;
+}
+
 /** Take the kept design out of the slot. Null when there is none or it cannot be read. */
 export function takePrevious(storage: Pick<Storage, 'getItem' | 'removeItem'>): StudioState | null {
   try {

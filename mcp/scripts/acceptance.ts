@@ -16,6 +16,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { chromium } from 'playwright-core';
 import type { Page } from 'playwright-core';
 import { CHROME_LAUNCH } from '../src/chrome.ts';
+import { config } from '../src/paths.ts';
+import { Session } from '../src/session.ts';
 import { serveDist } from '../src/static.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -26,13 +28,23 @@ type Block = { type: string; text?: string; data?: string };
 type Result = { content: Block[]; isError?: boolean };
 
 const results: { name: string; ok: boolean; detail: string }[] = [];
+/** A check that cannot run here reports why and counts as skipped, not failed. */
+class Skip extends Error {}
+// ACCEPT_ONLY=11 runs only the checks whose name starts with "11".
+const only = process.env.ACCEPT_ONLY;
+
 async function check(name: string, fn: () => Promise<string | void>): Promise<void> {
+  if (only && !name.startsWith(only)) return;
   try {
     const detail = (await fn()) ?? '';
     results.push({ name, ok: true, detail });
     console.log(`PASS  ${name}${detail ? '  (' + detail + ')' : ''}`);
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
+    if (e instanceof Skip) {
+      console.log(`SKIP  ${name}: ${detail}`);
+      return;
+    }
     results.push({ name, ok: false, detail });
     console.log(`FAIL  ${name}: ${detail}`);
   }
@@ -237,9 +249,21 @@ await check('8 opening a link keeps the previous design, and going back restores
   // A second link, opened while the first is untouched, must not displace my work.
   await page.evaluate((l) => (location.hash = new URL(l).hash), starterLinks[starters[4]]);
   await page.waitForFunction((n) => (window as any).studio.state.name === n, starters[4]);
+  // Edits made to the linked design must survive going back.
+  await page.evaluate(() => {
+    const st = (window as any).studio;
+    st.state.glass.slatWidth = 91;
+    st.invalidate();
+  });
+  const editedLinked = await siteSnapshot();
   await page.getByRole('button', { name: 'Go back to my previous design' }).click();
   await page.waitForTimeout(300);
   expect((await siteSnapshot()) === mine, 'going back did not restore the previous design exactly');
+  await page.getByRole('button', { name: 'Return to the linked design' }).click();
+  await page.waitForTimeout(300);
+  expect((await siteSnapshot()) === editedLinked, 'returning to the linked design lost the edits made to it');
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  expect(await page.evaluate(() => document.getElementById('notice')!.hidden), 'the notice could not be dismissed');
   await openOnSite(site.url + '#d=1.broken');
   expect((await page.evaluate(() => document.getElementById('error')!.textContent)) === 'This link is damaged and cannot be read.', 'a broken link was not reported');
   expect(pageErrors.length === 0, `page errors: ${pageErrors.join(' | ')}`);
@@ -320,7 +344,7 @@ await check('9c killing the server outright (SIGKILL) leaves no Chrome', () => l
 
 await check('10 the site’s own exports are unchanged from the baseline build', async () => {
   const baselineDist = process.env.GLASS_STUDIO_BASELINE_DIST;
-  if (!baselineDist) throw new Error('not run: set GLASS_STUDIO_BASELINE_DIST to a dist/ built from main');
+  if (!baselineDist) throw new Skip('set GLASS_STUDIO_BASELINE_DIST to a dist/ built from main to run it');
   const baseline = await serveDist(baselineDist);
   const basePage = await context.newPage();
   try {
@@ -349,9 +373,32 @@ await check('10 the site’s own exports are unchanged from the baseline build',
   }
 });
 
+await check('11 a hung or crashed render page is replaced, and the next call works', async () => {
+  const session = new Session(config(env), 60_000);
+  const pageWorks = () => session.run((p) => p.evaluate(() => 'glassStudio' in window));
+  try {
+    expect((await pageWorks()) === true, 'the page did not start');
+    const hung = await session.run((p) => p.evaluate(() => new Promise<never>(() => {})), 1500).then(
+      () => 'finished',
+      (e: Error) => e.message,
+    );
+    expect(/took longer than/.test(hung), `a hung call was not stopped: ${hung}`);
+    expect((await pageWorks()) === true, 'no working page after a hung call');
+    // The call that hits a crash fails; the one after it must get a fresh page.
+    const crashed = await session.run((p) => p.goto('chrome://crash').then(() => p.evaluate(() => 1))).then(
+      () => 'finished',
+      (e: Error) => e.message,
+    );
+    expect(crashed !== 'finished', 'the page did not crash, so recovery was not tested');
+    expect((await pageWorks()) === true, 'no working page after a crash');
+  } finally {
+    await session.close();
+  }
+});
+
 await client.close().catch(() => {});
 await browser.close();
 await site.close();
 const failedCount = results.filter((r) => !r.ok).length;
-console.log(`\n${results.length - failedCount} of ${results.length} checks passed. Files: ${work}`);
+console.log(`\n${results.length - failedCount} of ${results.length} checks run passed. Files: ${work}`);
 process.exit(failedCount ? 1 : 0);

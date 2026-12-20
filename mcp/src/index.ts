@@ -13,6 +13,8 @@ const session = new Session(cfg);
 const studio: Studio = {
   staleNote: () => session.staleNote(),
   async call(method, ...args) {
+    // A long loop at high quality can take minutes; a still should not.
+    const limit = method === 'renderVideo' ? 900_000 : 300_000;
     const reply = await session.run((page) =>
       page.evaluate(
         async ([name, list]) => {
@@ -26,6 +28,7 @@ const studio: Studio = {
         },
         [method, args] as [string, unknown[]],
       ),
+      limit,
     );
     if ('error' in reply) throw new Error(reply.error);
     return reply.value;

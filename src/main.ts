@@ -2,7 +2,7 @@ import './style.css';
 import { App, showError } from './app';
 import { Panel } from './ui/panel';
 import { hasDesignLink, readDesignLink } from './link';
-import { hasPrevious, markLinked, stashPrevious, takePrevious } from './linkOpen';
+import { hasPrevious, markLinked, stashPrevious, swapPrevious } from './linkOpen';
 import { loadLastSession, starterPresets } from './presets';
 import { StudioState, cloneState } from './state';
 
@@ -24,17 +24,19 @@ async function linkedDesign(): Promise<StudioState | null> {
   }
 }
 
-/** Tell the user a link replaced their design, and offer the way back when there is one. */
-function showLinkNotice(canGoBack: boolean, goBack: () => void): void {
+/**
+ * Tell the user a link replaced their design. `back` is the label of the one
+ * action, or null when there is nothing to go back to. The notice stays until
+ * it is dismissed or replaced.
+ */
+function showNotice(message: string, back: string | null, onBack: () => void): void {
   const el = document.getElementById('notice')!;
-  const button = el.querySelector('button')!;
-  el.querySelector('span')!.textContent = 'Opened a design from a link.';
-  button.textContent = 'Go back to my previous design';
-  button.hidden = !canGoBack;
-  button.onclick = () => {
-    el.hidden = true;
-    goBack();
-  };
+  const action = el.querySelector<HTMLButtonElement>('.notice-action')!;
+  el.querySelector('span')!.textContent = message;
+  action.textContent = back ?? '';
+  action.hidden = back === null;
+  action.onclick = onBack;
+  el.querySelector<HTMLButtonElement>('.notice-close')!.onclick = () => (el.hidden = true);
   el.hidden = false;
 }
 
@@ -59,13 +61,20 @@ async function boot(): Promise<void> {
     showError('Half-float render targets are unavailable: falling back to 8-bit (highlights will clip).');
   }
 
-  const goBack = () => {
-    const previous = takePrevious(localStorage);
+  // Going back swaps the design on screen with the kept one, so it can be undone the same way
+  // and never throws away edits made since the link opened.
+  const swap = (): boolean => {
+    const previous = swapPrevious(app.snapshot(), localStorage);
     if (previous) panel.loadDesign(previous);
+    return previous !== null;
   };
+  const noticeLinked = (): void =>
+    showNotice('Opened a design from a link.', hasPrevious(localStorage) ? 'Go back to my previous design' : null, () => {
+      if (swap()) showNotice('Back to your previous design.', 'Return to the linked design', () => swap() && noticeLinked());
+    });
   if (linked) {
     markLinked(app.snapshot(), localStorage);
-    showLinkNotice(hasPrevious(localStorage), goBack);
+    noticeLinked();
   }
 
   // A link pasted into a tab that is already open changes the hash without a reload.
@@ -75,7 +84,7 @@ async function boot(): Promise<void> {
     stashPrevious(app.snapshot(), localStorage);
     panel.loadDesign(next);
     markLinked(app.snapshot(), localStorage);
-    showLinkNotice(hasPrevious(localStorage), goBack);
+    noticeLinked();
   });
 
   // Expose for debugging / scripting from the console.

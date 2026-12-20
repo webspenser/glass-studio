@@ -19,6 +19,8 @@ export class Session {
   private queue: Promise<unknown> = Promise.resolve();
   private idleTimer: NodeJS.Timeout | null = null;
   private closed = false;
+  /** Set when the page crashes or closes under us; the browser is then replaced before the next call. */
+  private broken = false;
 
   private cfg: Config;
   private idleMs: number;
@@ -28,13 +30,31 @@ export class Session {
     this.idleMs = idleMs;
   }
 
-  /** Run `fn` with the render page. Calls wait their turn. */
-  run<T>(fn: (page: Page) => Promise<T>): Promise<T> {
+  /**
+   * Run `fn` with the render page. Calls wait their turn.
+   *
+   * A call that runs past `timeoutMs`, or that leaves the page crashed, takes
+   * the browser down with it: the next call starts a fresh one. Without this
+   * one stuck render would block every call after it.
+   */
+  run<T>(fn: (page: Page) => Promise<T>, timeoutMs = 300_000): Promise<T> {
     const result = this.queue.then(async () => {
       if (this.idleTimer) clearTimeout(this.idleTimer);
+      let timer: NodeJS.Timeout | undefined;
       try {
-        return await fn(await this.page());
+        const page = await this.page();
+        const tooLong = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new TooLong(timeoutMs)), timeoutMs);
+        });
+        return await Promise.race([fn(page), tooLong]);
+      } catch (e) {
+        // The browser's own words for a page that died under the call.
+        const died = e instanceof Error && /crash|has been closed|disconnected/i.test(e.message);
+        if (e instanceof TooLong || this.broken || died) await this.stop();
+        throw e;
       } finally {
+        clearTimeout(timer);
+        if (this.broken) await this.stop();
         this.idleTimer = setTimeout(() => void this.stop(), this.idleMs);
         this.idleTimer.unref();
       }
@@ -66,6 +86,7 @@ export class Session {
     this.idleTimer = null;
     const live = this.live;
     this.live = null;
+    this.broken = false;
     if (!live) return;
     await live.browser.close().catch(() => {});
     await live.web.close().catch(() => {});
@@ -73,7 +94,7 @@ export class Session {
 
   private async page(): Promise<Page> {
     if (this.closed) throw new Error('The Glass Studio server is shutting down.');
-    if (this.live && !this.live.page.isClosed() && this.live.browser.isConnected()) return this.live.page;
+    if (this.live && !this.broken && !this.live.page.isClosed() && this.live.browser.isConnected()) return this.live.page;
     await this.stop();
 
     try {
@@ -106,6 +127,9 @@ export class Session {
         return null;
       });
       if (problem) throw new Error(`Glass Studio cannot render in this Chrome: ${problem}`);
+      page.on('crash', () => (this.broken = true));
+      page.on('close', () => (this.broken = true));
+      browser.on('disconnected', () => (this.broken = true));
       this.live = { browser, page, web };
       return page;
     } catch (e) {
@@ -113,6 +137,13 @@ export class Session {
       await web.close().catch(() => {});
       throw e;
     }
+  }
+}
+
+class TooLong extends Error {
+  constructor(ms: number) {
+    const minutes = Math.round(ms / 6000) / 10;
+    super(`Glass Studio took longer than ${ms >= 60_000 ? `${minutes} minutes` : `${ms / 1000} seconds`} and was restarted. Try a smaller size or a lower supersample.`);
   }
 }
 

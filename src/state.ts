@@ -385,9 +385,12 @@ export function normalizeState(raw: unknown): StudioState {
     : d.shapes;
 
   const crop = mergeTyped('crop', d.crop, r.crop);
-  if (!(crop.w > 0) || !(crop.h > 0)) Object.assign(crop, { w: d.crop.w, h: d.crop.h });
-  if (!(crop.customW > 0) || !(crop.customH > 0)) Object.assign(crop, { customW: d.crop.customW, customH: d.crop.customH });
-  if (!(crop.aspect in ASPECTS)) crop.aspect = d.crop.aspect;
+  // A crop must be a real rectangle of a sensible size, or nothing can be framed or drawn.
+  const sane = (v: number, max: number) => v > 0 && v <= max;
+  if (!sane(crop.w, 1e6) || !sane(crop.h, 1e6)) Object.assign(crop, { w: d.crop.w, h: d.crop.h });
+  if (!sane(crop.customW, 1e5) || !sane(crop.customH, 1e5)) Object.assign(crop, { customW: d.crop.customW, customH: d.crop.customH });
+  // hasOwn, not `in`: every object also answers to names like "toString".
+  if (!Object.hasOwn(ASPECTS, crop.aspect)) crop.aspect = d.crop.aspect;
 
   // Output size is what a render costs: keep it within what can be rendered.
   const exp = mergeTyped('export', d.export, r.export);

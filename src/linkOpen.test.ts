@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PREVIOUS_KEY, hasPrevious, markLinked, stashPrevious, takePrevious } from './linkOpen';
+import { PREVIOUS_KEY, hasPrevious, markLinked, stashPrevious, swapPrevious, takePrevious } from './linkOpen';
 import { starterPresets } from './presets';
 import { StudioState, normalizeState } from './state';
 
@@ -71,5 +71,28 @@ describe('the previous design kept when a link opens', () => {
     expect(hasPrevious(storage)).toBe(false);
     stashPrevious(starterPresets()[1], storage);
     expect(hasPrevious(storage)).toBe(true);
+  });
+
+  it('swaps with the design on screen, so going back never throws work away', () => {
+    const storage = fakeStorage();
+    const mine = normalizeState(starterPresets()[2]);
+    const linkedAndEdited = normalizeState(starterPresets()[3]);
+    linkedAndEdited.glass.slatWidth += 5;
+    stashPrevious(mine, storage);
+    markLinked(normalizeState(starterPresets()[3]), storage);
+    // Going back shows my design and keeps the edited linked one in its place.
+    expect(withoutIds(swapPrevious(linkedAndEdited, storage)!)).toEqual(withoutIds(mine));
+    // Going back again returns to the linked design, edits included.
+    expect(withoutIds(swapPrevious(mine, storage)!)).toEqual(withoutIds(linkedAndEdited));
+    // An untouched linked design is kept too: the swap always keeps what is on screen.
+    const untouched = normalizeState(starterPresets()[3]);
+    swapPrevious(untouched, storage);
+    expect(withoutIds(takePrevious(storage)!)).toEqual(withoutIds(untouched));
+  });
+
+  it('leaves the screen alone when there is nothing to go back to', () => {
+    const storage = fakeStorage();
+    expect(swapPrevious(normalizeState(starterPresets()[0]), storage)).toBeNull();
+    expect(hasPrevious(storage)).toBe(false);
   });
 });

@@ -60,6 +60,12 @@ describe('checkValue', () => {
     expect(checkValue(spec(SETTINGS, 'motion.duration'), 5).ok).toBe(false);
   });
 
+  it('refuses a fraction where a whole number is needed', () => {
+    expect(checkValue(spec(SETTINGS, 'motion.seed'), 1.5).ok).toBe(false);
+    expect(checkValue(spec(SETTINGS, 'motion.seed'), 7)).toEqual({ ok: true, value: 7, clamped: false });
+    expect(checkValue(spec(SHAPE_SETTINGS, 'rows'), 2.5).ok).toBe(false);
+  });
+
   it('accepts only six-digit hex colours', () => {
     const c = spec(SETTINGS, 'background.color');
     expect(checkValue(c, 'red').ok).toBe(false);

@@ -72,3 +72,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; fon
 #notice[hidden] { display: none; }
 #notice button { font: inherit; color: #051b3e; background: #f4c542; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 #notice button[hidden] { display: none; }
+#notice .notice-close { background: transparent; color: inherit; padding: 2px 6px; font-size: 16px; line-height: 1; }

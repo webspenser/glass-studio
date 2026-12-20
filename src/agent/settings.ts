@@ -15,10 +15,13 @@ export interface SettingSpec {
   kind: 'number' | 'boolean' | 'color' | 'choice';
   min?: number;
   max?: number;
+  /** A number that must be whole. */
+  integer?: boolean;
   choices?: readonly (string | number)[];
 }
 
 const num = (path: string, min: number | undefined, max: number | undefined, meaning: string): SettingSpec => ({ path, meaning, kind: 'number', min, max });
+const int = (path: string, min: number | undefined, max: number | undefined, meaning: string): SettingSpec => ({ ...num(path, min, max, meaning), integer: true });
 const bool = (path: string, meaning: string): SettingSpec => ({ path, meaning, kind: 'boolean' });
 const color = (path: string, meaning: string): SettingSpec => ({ path, meaning, kind: 'color' });
 const choice = (path: string, choices: readonly (string | number)[], meaning: string): SettingSpec => ({ path, meaning, kind: 'choice', choices });
@@ -81,7 +84,7 @@ export const SETTINGS: SettingSpec[] = [
   num('motion.amount', 0, 2, 'how far everything travels'),
   choice('motion.duration', LOOP_DURATIONS, 'loop length in seconds'),
   num('motion.phase', 0, 1, 'the moment of the loop a still shows, 0 to 1; change it for a different arrangement'),
-  num('motion.seed', undefined, undefined, 'whole number deciding how the shapes move against each other; change it for a different loop'),
+  int('motion.seed', undefined, undefined, 'whole number deciding how the shapes move against each other; change it for a different loop'),
   bool('motion.animateGrain', 'video only: new grain every frame (much larger files)'),
   choice('motion.videoQuality', ['web', 'high'], 'video only: web is a smaller file, high is closest to the still'),
 
@@ -120,7 +123,7 @@ export const SHAPE_SETTINGS: SettingSpec[] = [
   num('blur', 0, 200, 'edge softness in scene units'),
   num('glow', 0, 2, 'strength of a soft glow around the shape'),
   num('glowRadius', 4, 600, 'glow radius in scene units'),
-  num('rows', 1, 40, 'rows only: number of rows'),
+  int('rows', 1, 40, 'rows only: number of rows'),
   num('segment', 10, 4000, 'rows only: length of one bar plus its gap'),
   num('stagger', 0, 1, 'rows only: shift of each row against the one above, in segments'),
   num('rowFill', 0.05, 1, 'rows only: bar thickness as a fraction of the row height'),
@@ -147,6 +150,7 @@ export function checkValue(spec: SettingSpec, value: unknown): Checked {
         : { ok: false, reason: `must be one of ${spec.choices!.map((c) => JSON.stringify(c)).join(', ')}` };
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) return { ok: false, reason: 'must be a number' };
+      if (spec.integer && !Number.isInteger(value)) return { ok: false, reason: 'must be a whole number' };
       const clamped = Math.min(spec.max ?? Infinity, Math.max(spec.min ?? -Infinity, value));
       return { ok: true, value: clamped, clamped: clamped !== value };
     }
@@ -156,9 +160,9 @@ export function checkValue(spec: SettingSpec, value: unknown): Checked {
 export function rangeText(spec: SettingSpec): string {
   if (spec.kind === 'choice') return spec.choices!.join(' | ');
   if (spec.kind !== 'number') return spec.kind === 'color' ? 'colour' : 'true | false';
-  if (spec.min !== undefined && spec.max !== undefined) return `${spec.min} to ${spec.max}`;
+  if (spec.min !== undefined && spec.max !== undefined) return `${spec.min} to ${spec.max}${spec.integer ? ', whole number' : ''}`;
   if (spec.min !== undefined) return `${spec.min} or more`;
-  return 'number';
+  return spec.integer ? 'whole number' : 'number';
 }
 
 const line = (s: SettingSpec): string => `${s.path} (${rangeText(s)}): ${s.meaning}`;
