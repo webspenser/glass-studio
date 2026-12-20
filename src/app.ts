@@ -1,7 +1,7 @@
 import { Renderer, Quality, Region } from './renderer/Renderer';
 import { FORMATS, Shape, StudioState, aspectRatio, cloneState } from './state';
 import { saveLastSession } from './presets';
-import { RenderExtras, resolveFrame } from './motion';
+import { RenderExtras, pinMotionKeys, resolveFrame } from './motion';
 import { outputSize } from './export';
 
 /**
@@ -31,6 +31,9 @@ export class App {
   /** Whether the motion preview is running. A view setting: never saved in the state. */
   playing = false;
 
+  /** Set while an export runs: the keyboard must not edit the scene behind the overlay. */
+  locked = false;
+
   /** Called when something the panel shows changed from the canvas side. */
   onExternalChange: (() => void) | null = null;
   onSelectionChange: (() => void) | null = null;
@@ -44,6 +47,7 @@ export class App {
 
   constructor(initial: StudioState) {
     this.state = initial;
+    pinMotionKeys(this.state.shapes);
     this.renderer = new Renderer(this.canvas);
     this.resize();
     new ResizeObserver(() => this.resize()).observe(this.stage);
@@ -85,6 +89,7 @@ export class App {
 
   setState(s: StudioState): void {
     this.state = s;
+    pinMotionKeys(s.shapes);
     if (!s.motion.enabled) this.playing = false;
     this.selectedId = s.shapes[0]?.id ?? null;
     this.enforceCropAspect('center');
@@ -340,7 +345,7 @@ export class App {
   private bindKeys(): void {
     const isTyping = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
     window.addEventListener('keydown', (e) => {
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || this.locked) return;
       if (e.code === 'Space') {
         this.spaceDown = true;
         this.canvas.classList.add('can-drag');

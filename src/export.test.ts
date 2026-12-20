@@ -15,4 +15,10 @@ describe('buildFileName', () => {
     expect(name.endsWith('.mp4')).toBe(true);
     expect(name).toBe(buildFileName(s).replace(/\.png$/, '.mp4'));
   });
+  it('names a video with the video size and format', () => {
+    const s = defaultState();
+    s.export.filePattern = 'clip-{w}x{h}-{format}';
+    s.export.format = 'png';
+    expect(buildFileName(s, 'mp4', { w: 1080, h: 720 })).toBe('clip-1080x720-mp4.mp4');
+  });
 });

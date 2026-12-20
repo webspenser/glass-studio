@@ -48,6 +48,12 @@ export interface Shape {
   segmentGap: number;
   /** hold still: this shape does not drift when motion is on. */
   still: boolean;
+  /**
+   * Which strand of the motion this shape follows. Kept with the shape so that
+   * deleting or reordering other shapes does not change how this one moves.
+   * -1 means not assigned yet: the shape then uses its position in the list.
+   */
+  motionKey: number;
 }
 
 export type ShapeFill = 'solid' | 'linear' | 'core';
@@ -266,6 +272,7 @@ export function makeShape(partial: Partial<Shape> = {}): Shape {
     rowFill: 0.56,
     segmentGap: 0.03,
     still: false,
+    motionKey: -1,
     ...partial,
   };
 }
@@ -334,13 +341,32 @@ export function normalizeState(raw: unknown): StudioState {
     version: 1,
     name: typeof r.name === 'string' ? r.name : d.name,
     background: merge(d.background, r.background),
-    shapes: Array.isArray(r.shapes) ? r.shapes.map((s) => makeShape({ ...s, id: newId() })) : d.shapes,
+    shapes: Array.isArray(r.shapes) ? r.shapes.map((s, i) => makeShape({ ...s, id: newId(), motionKey: validMotionKey(s?.motionKey) ? s.motionKey : i })) : d.shapes,
     glass: merge(d.glass, r.glass),
     lighting: merge(d.lighting, r.lighting),
     post: merge(d.post, r.post),
-    motion: merge(d.motion, r.motion),
+    motion: sanitizeMotion(merge(d.motion, r.motion), d.motion),
     crop: merge(d.crop, r.crop),
     export: merge(d.export, r.export),
+  };
+}
+
+function validMotionKey(k: unknown): k is number {
+  return typeof k === 'number' && Number.isInteger(k) && k >= 0;
+}
+
+/** Motion values from a file can be anything; out-of-range ones would give NaN positions or runaway speed. */
+function sanitizeMotion(m: MotionSettings, d: MotionSettings): MotionSettings {
+  const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const phase = num(m.phase, d.phase);
+  return {
+    enabled: m.enabled === true,
+    amount: Math.min(2, Math.max(0, num(m.amount, d.amount))),
+    duration: (LOOP_DURATIONS as readonly number[]).includes(m.duration) ? m.duration : d.duration,
+    phase: phase - Math.floor(phase),
+    seed: Number.isInteger(m.seed) ? m.seed : d.seed,
+    animateGrain: m.animateGrain === true,
+    videoQuality: m.videoQuality === 'high' ? 'high' : 'web',
   };
 }
 

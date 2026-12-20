@@ -1,4 +1,4 @@
-import { StudioState, VIDEO_FPS } from './state';
+import { Shape, StudioState, VIDEO_FPS } from './state';
 
 /**
  * The motion model. `resolveFrame(state, phase)` says where everything is at
@@ -53,6 +53,18 @@ export function phaseOffset(seed: number, index: number): number {
  * render inputs. With motion off this is the same state object, untouched.
  * `frameIndex` picks the grain pattern when grain is animated.
  */
+/** Give every shape that has none its list position as motion key. Changes nothing about how they move now. */
+export function pinMotionKeys(shapes: Shape[]): void {
+  shapes.forEach((s, i) => {
+    if (!(s.motionKey >= 0)) s.motionKey = i;
+  });
+}
+
+/** A motion key for a new shape that no shape in the list uses. */
+export function nextMotionKey(shapes: Shape[]): number {
+  return shapes.reduce((max, s, i) => Math.max(max, s.motionKey >= 0 ? s.motionKey : i), -1) + 1;
+}
+
 export function resolveFrame(state: StudioState, phase: number, frameIndex?: number): { state: StudioState; extras: RenderExtras } {
   const m = state.motion;
   if (!m || !m.enabled) return { state, extras: NO_EXTRAS };
@@ -66,7 +78,7 @@ export function resolveFrame(state: StudioState, phase: number, frameIndex?: num
   const shapes = state.shapes.map((s, i) => {
     rowSlides.push(0);
     if (s.still || k === 0) return s;
-    const th = angle(i);
+    const th = angle(s.motionKey >= 0 ? s.motionKey : i);
     if (s.type === 'rows') {
       rowSlides[i] = AMPLITUDE.rows * H * k * Math.sin(th);
       return s;

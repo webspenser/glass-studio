@@ -1,5 +1,6 @@
 import { Program, Target, bindTarget, createTarget, destroyTarget, hexToLinear, hexToRgb } from './gl';
 import type { StudioState } from '../state';
+import { yieldToLoop } from './yield';
 import { NO_EXTRAS, RenderExtras } from '../motion';
 
 import commonSrc from '../shaders/common.glsl?raw';
@@ -134,7 +135,7 @@ export class Renderer {
           done++;
           onProgress?.(done / (tilesX * tilesY));
           // Yield so the UI can paint progress and the GPU watchdog stays happy.
-          await new Promise((r) => setTimeout(r, 0));
+          await yieldToLoop();
         }
       }
     } finally {

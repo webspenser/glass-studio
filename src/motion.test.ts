@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AMPLITUDE, NO_EXTRAS, phaseOffset, resolveFrame } from './motion';
+import { AMPLITUDE, NO_EXTRAS, nextMotionKey, phaseOffset, pinMotionKeys, resolveFrame } from './motion';
 import { defaultState, makeShape, normalizeState } from './state';
 import type { StudioState } from './state';
 
@@ -63,6 +63,60 @@ function maxTravel(s: StudioState, i: number): number {
   for (let k = 0; k < 720; k++) m = Math.max(m, Math.hypot(...shift(s, i, k / 720)));
   return m;
 }
+
+describe('motion state from a file', () => {
+  it('replaces a loop length that is not offered', () => {
+    expect(normalizeState({ motion: { enabled: true, duration: 0 } }).motion.duration).toBe(8);
+    expect(normalizeState({ motion: { duration: 'x' } }).motion.duration).toBe(8);
+    expect(normalizeState({ motion: { duration: 12 } }).motion.duration).toBe(12);
+  });
+  it('keeps the amount between 0 and 2', () => {
+    expect(normalizeState({ motion: { amount: 50 } }).motion.amount).toBe(2);
+    expect(normalizeState({ motion: { amount: -1 } }).motion.amount).toBe(0);
+    expect(normalizeState({ motion: { amount: 'lots' } }).motion.amount).toBe(1);
+  });
+  it('wraps the moment into the loop and repairs the rest', () => {
+    const m = normalizeState({ motion: { phase: 2.25, seed: 'abc', videoQuality: 'ultra', enabled: 'yes', animateGrain: 1 } }).motion;
+    expect(m.phase).toBeCloseTo(0.25);
+    expect(m.seed).toBe(1);
+    expect(m.videoQuality).toBe('web');
+    expect(m.enabled).toBe(false);
+    expect(m.animateGrain).toBe(false);
+    expect(normalizeState({ motion: { phase: NaN } }).motion.phase).toBe(0);
+  });
+  it('gives each loaded shape a motion key, keeping keys the file has', () => {
+    const s = normalizeState({ shapes: [{ type: 'bar' }, { type: 'bar', motionKey: 7 }, { type: 'circle' }] });
+    expect(s.shapes.map((sh) => sh.motionKey)).toEqual([0, 7, 2]);
+  });
+});
+
+describe('motion keys', () => {
+  it('a shape keeps its motion when another shape is deleted or the order changes', () => {
+    const s = fixture();
+    pinMotionKeys(s.shapes);
+    const before = shift(s, 1, 0.3);
+    const reordered = { ...s, shapes: [s.shapes[1], s.shapes[0]] };
+    expectClose(shift(reordered, 0, 0.3), before);
+    const deleted = { ...s, shapes: [s.shapes[1]] };
+    expectClose(shift(deleted, 0, 0.3), before);
+  });
+  it('pinning does not change the motion of shapes that had no key', () => {
+    const s = fixture();
+    const before = numbers(s, 0.3);
+    pinMotionKeys(s.shapes);
+    expect(s.shapes.map((sh) => sh.motionKey)).toEqual([0, 1, 2, 3]);
+    expectClose(numbers(s, 0.3), before);
+  });
+  it('hands a new shape a key no other shape has', () => {
+    const s = fixture();
+    s.shapes[2].motionKey = 9;
+    expect(nextMotionKey(s.shapes)).toBe(10);
+    expect(nextMotionKey([])).toBe(0);
+  });
+  it('a new shape starts without a key', () => {
+    expect(makeShape().motionKey).toBe(-1);
+  });
+});
 
 describe('resolveFrame', () => {
   it('returns the same state and no extras when motion is off', () => {

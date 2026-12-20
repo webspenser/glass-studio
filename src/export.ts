@@ -20,10 +20,11 @@ export function outputSize(state: StudioState): { w: number; h: number } {
 
 /**
  * Expand the file-name pattern. Tokens: {preset} {target} {ratio} {w} {h} {format} {date} {time}
- * `ext` replaces the image extension (the video export passes 'mp4').
+ * `ext` replaces the image extension and `size` the image size: the video
+ * export passes 'mp4' and its own (even) frame size.
  */
-export function buildFileName(state: StudioState, ext?: string): string {
-  const { w, h } = outputSize(state);
+export function buildFileName(state: StudioState, ext?: string, size?: { w: number; h: number }): string {
+  const { w, h } = size ?? outputSize(state);
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const tokens: Record<string, string> = {
@@ -33,7 +34,7 @@ export function buildFileName(state: StudioState, ext?: string): string {
     ratio: aspectLabel(state.crop),
     w: String(w),
     h: String(h),
-    format: state.export.format,
+    format: ext ?? state.export.format,
     date: `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`,
     time: `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`,
   };

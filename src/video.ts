@@ -37,6 +37,17 @@ export class VideoUnsupportedError extends Error {
   }
 }
 
+/** Thrown when the encoder library itself fails to load (offline, or a tab left open across a deploy). */
+export class VideoLibraryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'VideoLibraryError';
+  }
+}
+
+/** A web-quality file above this many bytes gets a notice: it is heavy for a page background. */
+export const WEB_SIZE_LIMIT = 5_000_000;
+
 /** H.264 needs even dimensions: the output size, rounded down to even. */
 export function videoSize(state: StudioState): { w: number; h: number } {
   const { w, h } = outputSize(state);
@@ -57,10 +68,49 @@ export function isConstantQuality(config: { bitrateMode?: string } | undefined):
   return config?.bitrateMode === 'quantizer';
 }
 
-export async function canEncodeVideo(w: number, h: number, bitrate: number): Promise<boolean> {
+/** Whether the colour space the encoder reported is BT.709, the one players assume for HD video. */
+export function isBt709(colorSpace: { matrix?: string | null; primaries?: string | null } | undefined): boolean {
+  return colorSpace?.matrix === 'bt709' && colorSpace?.primaries === 'bt709';
+}
+
+/** Things worth telling the user about a video that was saved but is not quite what they expect. */
+export function videoNotices(v: {
+  constantQuality: boolean;
+  colorSpace: { matrix?: string | null; primaries?: string | null } | undefined;
+  bytes: number;
+  quality: VideoQuality;
+}): string[] {
+  const notices: string[] = [];
+  if (!v.constantQuality) {
+    notices.push('This browser could not hold a constant quality, so the grain may fade in at the start of each loop. Chrome gives the cleanest loop.');
+  }
+  if (!isBt709(v.colorSpace)) {
+    notices.push('This browser did not tag the colours as BT.709, so some players may show them slightly off.');
+  }
+  if (v.quality === 'web' && v.bytes > WEB_SIZE_LIMIT) {
+    notices.push(
+      `The file is ${(v.bytes / 1e6).toFixed(1)} MB, large for a page background. Less grain, animate grain off, a shorter loop or a smaller size brings it down.`,
+    );
+  }
+  return notices;
+}
+
+type Encoder = typeof import('mediabunny');
+
+/** The encoder library, fetched on first use. A failed fetch is its own error, not "unsupported". */
+async function loadEncoder(): Promise<Encoder> {
+  return import('mediabunny');
+}
+
+export async function canEncodeVideo(w: number, h: number, bitrate: number, load: () => Promise<Encoder> = loadEncoder): Promise<boolean> {
   if (typeof VideoEncoder === 'undefined') return false;
+  let mb: Encoder;
   try {
-    const mb = await import('mediabunny');
+    mb = await load();
+  } catch {
+    throw new VideoLibraryError('The video encoder could not be loaded. Check the connection, reload the page and try again.');
+  }
+  try {
     return await mb.canEncodeVideo('avc', { width: w, height: h, quality: new mb.Quality({ bitrate }) });
   } catch {
     return false;
@@ -71,9 +121,11 @@ export async function exportVideo(
   renderer: Renderer,
   state: StudioState,
   opts: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {},
-): Promise<{ blob: Blob; name: string; w: number; h: number; frames: number; constantQuality: boolean }> {
-  const { w, h } = videoSize(state);
-  const quality = state.motion.videoQuality;
+): Promise<{ blob: Blob; name: string; w: number; h: number; frames: number; constantQuality: boolean; notices: string[] }> {
+  // Work from a copy taken now: the scene can still be edited while frames render.
+  const clone = cloneState(state);
+  const { w, h } = videoSize(clone);
+  const quality = clone.motion.videoQuality;
   const bitrate = VIDEO_BITRATE[quality];
   // Checked before anything is rendered, so an unsupported browser fails at once.
   if (!(await canEncodeVideo(w, h, bitrate))) {
@@ -82,8 +134,9 @@ export async function exportVideo(
     );
   }
 
-  const mb = await import('mediabunny');
+  const mb = await loadEncoder();
   let constantQuality = false;
+  let colorSpace: VideoColorSpaceInit | undefined;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -95,14 +148,14 @@ export async function exportVideo(
   const source = new mb.CanvasSource(canvas, {
     codec: 'avc',
     quality: new mb.Quality({ quantizer: VIDEO_QUANTIZER[quality], bitrate }),
-    keyFrameInterval: state.motion.duration,
+    keyFrameInterval: clone.motion.duration,
     // Where the encoder has no quantizer mode the library falls back to the bitrate; the caller is told.
     onEncoderConfig: (config) => (constantQuality = isConstantQuality(config)),
+    onEncodedPacket: (_packet, meta) => (colorSpace ??= meta?.decoderConfig?.colorSpace),
   });
   output.addVideoTrack(source, { frameRate: VIDEO_FPS });
   await output.start();
 
-  const clone = cloneState(state);
   clone.post.grain = videoGrain(clone.post.grain, quality);
   const frames = videoFrameCount(clone.motion);
   // The even size can be a pixel off the crop's ratio: fit the rectangle to the video so nothing is stretched.
@@ -129,5 +182,7 @@ export async function exportVideo(
 
   const buffer = (output.target as InstanceType<typeof mb.BufferTarget>).buffer;
   if (!buffer) throw new Error('The encoder produced no video data.');
-  return { blob: new Blob([buffer], { type: 'video/mp4' }), name: buildFileName(state, 'mp4'), w, h, frames, constantQuality };
+  const blob = new Blob([buffer], { type: 'video/mp4' });
+  const notices = videoNotices({ constantQuality, colorSpace, bytes: blob.size, quality });
+  return { blob, name: buildFileName(clone, 'mp4', { w, h }), w, h, frames, constantQuality, notices };
 }

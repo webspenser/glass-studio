@@ -171,6 +171,7 @@ export function applyLook(state: StudioState, look: Look): void {
   const light = LIGHTS[look.light] ?? LIGHTS.lumen;
   Object.assign(state.background, { type: 'ambient', color: ground.bg, color2: ground.mid, color3: ground.base, transparent: false });
   state.shapes = sceneShapes(look.scene, state.crop, ground, light);
+  state.shapes.forEach((s, i) => (s.motionKey = i));
   Object.assign(state.glass, studioGlass(state.glass.slatWidth, ground.light, light));
   // envRotation puts the key strip light on the right shoulder of each reed.
   Object.assign(state.lighting, { lightAngle: -160, lightElevation: 50, caustics: 0.1, shadow: ground.light ? 0.12 : 0.3, envRotation: -86 });

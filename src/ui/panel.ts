@@ -7,6 +7,7 @@ import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPrese
 import { SIZE_PRESETS, buildFileName, downloadBlob, exportImage, outputSize } from '../export';
 import { parseHDR } from '../hdr';
 import { exportVideo, videoSize } from '../video';
+import { nextMotionKey, pinMotionKeys } from '../motion';
 import { createGate } from './gate';
 import { MAX_SHAPES } from '../renderer/Renderer';
 
@@ -219,7 +220,9 @@ export class Panel {
     const add = (type: ShapeType) => {
       if (st.shapes.length >= MAX_SHAPES) return showError(`Maximum ${MAX_SHAPES} shapes.`);
       const c = st.crop;
+      pinMotionKeys(st.shapes);
       const s = makeShape({
+        motionKey: nextMotionKey(st.shapes),
         type,
         x: Math.round(c.x + c.w / 2),
         y: Math.round(c.y + c.h / 2),
@@ -280,7 +283,8 @@ export class Panel {
     if (st.motion.enabled) sf.addBinding(s, 'still', { label: 'hold still' });
     sf.addButton({ title: 'Duplicate' }).on('click', () => {
       if (st.shapes.length >= MAX_SHAPES) return;
-      const d = { ...s, id: newId(), x: s.x + 30, y: s.y + 30 };
+      pinMotionKeys(st.shapes);
+      const d = { ...s, id: newId(), x: s.x + 30, y: s.y + 30, motionKey: nextMotionKey(st.shapes) };
       st.shapes.push(d);
       app.selectedId = d.id;
       app.invalidate();
@@ -515,6 +519,10 @@ export class Panel {
     text.textContent = `Rendering ${w} × ${h} (${this.app.state.export.supersample}× supersampled)…`;
     bar.style.width = '0%';
     busy.hidden = false;
+    // The preview shares the renderer with the export: pause it, and keep the keyboard off the scene.
+    const wasPlaying = this.app.playing;
+    this.app.setPlaying(false);
+    this.app.locked = true;
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     try {
       const res = await exportImage(this.app.renderer, this.app.state, (p) => (bar.style.width = `${Math.round(p * 100)}%`));
@@ -523,7 +531,9 @@ export class Panel {
       showError('Export failed: ' + (err instanceof Error ? err.message : String(err)));
     } finally {
       busy.hidden = true;
+      this.app.locked = false;
       this.app.invalidate(); // export reused GPU targets; redraw the view
+      this.app.setPlaying(wasPlaying);
     }
   }
 
@@ -536,6 +546,7 @@ export class Panel {
     const abort = new AbortController();
     const wasPlaying = app.playing;
     app.setPlaying(false); // the preview and the export share one renderer
+    app.locked = true;
     const { w, h } = videoSize(app.state);
     text.textContent = `Preparing ${w} × ${h} video…`;
     bar.style.width = '0%';
@@ -552,9 +563,7 @@ export class Panel {
         },
       });
       downloadBlob(res.blob, res.name);
-      if (!res.constantQuality) {
-        showError('Video saved. This browser could not hold a constant quality, so the grain may fade in at the start of each loop. Chrome gives the cleanest loop.');
-      }
+      if (res.notices.length) showError('Video saved. ' + res.notices.join(' '));
     } catch (err) {
       // Cancelling is the user's choice, not a failure.
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
@@ -564,6 +573,7 @@ export class Panel {
       cancel.hidden = true;
       cancel.onclick = null;
       busy.hidden = true;
+      app.locked = false;
       app.invalidate(); // export reused GPU targets; redraw the view
       app.setPlaying(wasPlaying);
     }
