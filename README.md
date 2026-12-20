@@ -20,6 +20,22 @@ npm run preview    # serves dist/ locally to check the build
 
 `dist/` is a plain static folder, and asset paths are relative (`base: './'`), so it works from any host or sub-path: Netlify, Vercel, Cloudflare Pages, GitHub Pages, S3 + CloudFront, or a plain web server. It needs no server-side code.
 
+### Cloudflare Workers (current deployment)
+
+The live site is https://glass-studio.webspenser.workers.dev. It is a static-assets-only Worker configured in `wrangler.jsonc`, with no server code.
+
+**Automatic deploys.** Every push to `main` runs `.github/workflows/deploy.yml`, which installs dependencies, type-checks and builds, then deploys with `wrangler deploy`. A type error stops the deploy. You can also start it by hand from the repo's **Actions** tab (**Run workflow**). It needs:
+
+- repository secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the **Edit Cloudflare Workers** template;
+- repository variable `CLOUDFLARE_ACCOUNT_ID`: the Webspenser account ID (already set).
+
+**Manual deploy** from your machine:
+
+```bash
+npx wrangler login   # once
+npm run deploy       # builds, then runs wrangler deploy
+```
+
 The app requires WebGL2, which every current desktop browser has. WebP export needs Chromium or Firefox, because Safari cannot encode WebP. On Safari, use PNG or JPEG.
 
 ## Using it
