@@ -91,11 +91,14 @@ export function starterPresets(): StudioState[] {
   return [deepCove, eucalyptus, bars, diagonal, coveOrb, paperBeam, whiteOrb, eucBars];
 }
 
-/** A starter built from a look, framed for a named output format. `cropW` is the crop width in scene units. */
-function lookPreset(name: string, formatId: string, cropW: number, look: Look): StudioState {
+/**
+ * A design built from a look, framed for a named output format or a custom
+ * pixel size. `cropW` is the crop width in scene units.
+ */
+export function lookPreset(name: string, format: string | { w: number; h: number }, cropW: number, look: Look): StudioState {
   const s = defaultState();
   s.name = name;
-  const f = FORMATS.find((x) => x.id === formatId)!;
+  const f = typeof format === 'string' ? FORMATS.find((x) => x.id === format)! : { ...format, id: '' };
   const cropH = (cropW * f.h) / f.w;
   Object.assign(s.crop, { aspect: 'custom', customW: f.w, customH: f.h, x: -cropW / 2, y: -cropH / 2, w: cropW, h: cropH, target: f.id });
   s.export.width = f.w;
