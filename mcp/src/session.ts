@@ -1,3 +1,4 @@
+import { execFileSync, spawn } from 'node:child_process';
 import { readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -82,6 +83,7 @@ export class Session {
     }
     const web = await serveDist(this.cfg.distDir);
     let browser: Browser;
+    const before = childPids();
     try {
       browser = await chromium.launch(CHROME_LAUNCH);
     } catch (e) {
@@ -89,6 +91,7 @@ export class Session {
       const detail = e instanceof Error ? e.message.split('\n')[0] : String(e);
       throw new Error(`Google Chrome could not be started. Install Chrome to use Glass Studio rendering. (${detail})`);
     }
+    guardBrowser(before);
     try {
       const page = await browser.newPage();
       page.setDefaultTimeout(180_000);
@@ -109,6 +112,35 @@ export class Session {
       await browser.close().catch(() => {});
       await web.close().catch(() => {});
       throw e;
+    }
+  }
+}
+
+/** This process's direct children. */
+function childPids(): number[] {
+  try {
+    return execFileSync('pgrep', ['-P', String(process.pid)], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Make sure the browser cannot outlive this server. A normal exit closes it,
+ * but a server that is killed outright never gets the chance, and Chrome
+ * then keeps running with nobody to stop it. So a small watcher process
+ * waits for either to go away and, if the server went first, stops the
+ * browser. `before` is the list of children from before the launch: what is
+ * new since then is the browser.
+ */
+function guardBrowser(before: number[]): void {
+  const started = childPids().filter((pid) => !before.includes(pid));
+  for (const pid of started) {
+    const script = 'while kill -0 "$1" 2>/dev/null && kill -0 "$2" 2>/dev/null; do sleep 1; done; kill -0 "$1" 2>/dev/null || kill -9 "$2" 2>/dev/null';
+    try {
+      spawn('/bin/sh', ['-c', script, 'glass-studio-watch', String(process.pid), String(pid)], { detached: true, stdio: 'ignore' }).unref();
+    } catch {
+      /* without the watcher the normal shutdown path still closes the browser */
     }
   }
 }
