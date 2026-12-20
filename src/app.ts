@@ -1,6 +1,7 @@
 import { Renderer, Quality, Region } from './renderer/Renderer';
 import { FORMATS, Shape, StudioState, aspectRatio, cloneState } from './state';
 import { saveLastSession } from './presets';
+import { RenderExtras, resolveFrame } from './motion';
 import { outputSize } from './export';
 
 /**
@@ -25,6 +26,10 @@ export class App {
   private fullTimer = 0;
   private saveTimer = 0;
   private lastFrameMs = 0;
+  private lastTick = 0;
+
+  /** Whether the motion preview is running. A view setting: never saved in the state. */
+  playing = false;
 
   /** Called when something the panel shows changed from the canvas side. */
   onExternalChange: (() => void) | null = null;
@@ -80,6 +85,7 @@ export class App {
 
   setState(s: StudioState): void {
     this.state = s;
+    if (!s.motion.enabled) this.playing = false;
     this.selectedId = s.shapes[0]?.id ?? null;
     this.enforceCropAspect('center');
     this.fitViewToCrop();
@@ -91,14 +97,48 @@ export class App {
     return cloneState(this.state);
   }
 
+  /** The state as drawn at the current moment of the loop, plus the per-frame renderer inputs. */
+  frameAt(): { state: StudioState; extras: RenderExtras } {
+    return resolveFrame(this.state, this.state.motion.phase);
+  }
+
+  /** Start or stop the motion preview. Pausing refines the frame and saves the moment it stopped on. */
+  setPlaying(on: boolean): void {
+    const next = on && this.state.motion.enabled;
+    if (next === this.playing) return;
+    this.playing = next;
+    if (!next) this.invalidate();
+  }
+
+  /** Jump to a random moment of a newly shuffled loop. */
+  newMoment(): void {
+    const m = this.state.motion;
+    m.phase = Math.random();
+    let seed = m.seed;
+    while (seed === m.seed) seed = 1 + Math.floor(Math.random() * 1e6);
+    m.seed = seed;
+    this.invalidate(); // nothing in the panel shows the moment, so no panel refresh
+  }
+
   private frame(): void {
+    const now = performance.now();
+    const m = this.state.motion;
+    if (this.playing && !m.enabled) this.playing = false;
+    if (this.playing) {
+      // Capped so a tab that was hidden resumes where it left off instead of jumping.
+      const dt = Math.min((now - this.lastTick) / 1000, 0.25);
+      m.phase = (m.phase + dt / m.duration) % 1;
+      this.dirty = true;
+    }
+    this.lastTick = now;
     this.updateOverlay();
     if (!this.dirty) return;
     this.dirty = false;
-    const quality: Quality = this.interacting ? 'preview' : 'full';
+    const quality: Quality = this.interacting || this.playing ? 'preview' : 'full';
     const t0 = performance.now();
     try {
-      this.renderer.renderToCanvas(this.state, this.region(), quality);
+      const drawn = this.frameAt();
+      this.renderer.renderToCanvas(drawn.state, this.region(), quality, drawn.extras);
     } catch (e) {
       showError(String(e));
       throw e;
@@ -193,8 +233,10 @@ export class App {
 
   hitTest(x: number, y: number): Shape | undefined {
     const slop = 4 / this.view.zoom;
-    for (let i = this.state.shapes.length - 1; i >= 0; i--) {
-      const s = this.state.shapes[i];
+    // Test against where the shapes are drawn right now; hand back the shape being edited.
+    const drawn = this.frameAt().state.shapes;
+    for (let i = drawn.length - 1; i >= 0; i--) {
+      const s = drawn[i];
       const a = (-s.rotation * Math.PI) / 180;
       const dx = x - s.x;
       const dy = y - s.y;
@@ -210,7 +252,7 @@ export class App {
         const qy = Math.abs(ly) - hh + r;
         d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
       }
-      if (d <= slop + s.blur * 0.5) return s;
+      if (d <= slop + s.blur * 0.5) return this.state.shapes[i];
     }
     return undefined;
   }
@@ -395,7 +437,9 @@ export class App {
     const label = `${named ?? (c.aspect === 'custom' ? `${c.customW}:${c.customH}` : c.aspect)}  ·  ${w} × ${h}`;
     if (this.cropLabel.textContent !== label) this.cropLabel.textContent = label;
 
-    const s = this.selected;
+    // Outline the selected shape where it is drawn at this moment of the loop.
+    const index = this.state.shapes.findIndex((sh) => sh.id === this.selectedId);
+    const s = index < 0 ? undefined : this.frameAt().state.shapes[index];
     if (!s) {
       this.selEl.hidden = true;
     } else {

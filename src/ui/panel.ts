@@ -1,7 +1,7 @@
 import { Pane, FolderApi } from 'tweakpane';
 import type { App } from '../app';
 import { showError } from '../app';
-import { ASPECTS, FORMATS, ShapeType, StudioState, cloneState, makeShape, newId } from '../state';
+import { ASPECTS, FORMATS, LOOP_DURATIONS, ShapeType, StudioState, cloneState, makeShape, newId } from '../state';
 import { GROUNDS, LIGHTS, SCENES, STUDIO_FLUTE_SHARE, Look, applyLook } from '../looks';
 import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPresets, starterPresets } from '../presets';
 import { SIZE_PRESETS, buildFileName, downloadBlob, exportImage, outputSize } from '../export';
@@ -19,6 +19,7 @@ export class Panel {
   private userPresets: StudioState[] = loadUserPresets();
   private starters = starterPresets();
   private ui = { preset: '' };
+  private readouts = new Set<unknown>();
   private look: Look = { ground: 'cove', scene: 'beam', light: 'lumen' };
 
   constructor(private app: App, private container: HTMLElement) {
@@ -29,6 +30,15 @@ export class Panel {
   }
 
   // ------------------------------------------------------------------ build
+
+  /**
+   * Rebuild from inside a control's own change handler. The rebuild is deferred
+   * until Tweakpane has finished delivering the change: disposing the pane
+   * mid-delivery throws "View has been already disposed" and drops the redraw.
+   */
+  private rebuild(): void {
+    queueMicrotask(() => this.build());
+  }
 
   build(): void {
     const scroll = this.container.scrollTop;
@@ -42,7 +52,10 @@ export class Panel {
     this.pane = pane;
 
     // Every value change re-renders; mid-drag changes use preview quality.
+    // Read-only rows poll their value and report each poll as a change; those are not edits.
+    this.readouts.clear();
     pane.on('change', (ev) => {
+      if (this.readouts.has(ev.target)) return;
       app.invalidate(!ev.last);
       if (ev.last) app.endInteraction();
     });
@@ -53,6 +66,7 @@ export class Panel {
     this.buildShapes(pane, st);
     this.buildGlass(pane, st);
     this.buildLighting(pane, st);
+    this.buildMotion(pane, st);
     this.buildPost(pane, st);
     this.buildCropExport(pane, st);
 
@@ -171,7 +185,7 @@ export class Panel {
   private buildBackground(pane: Pane, st: StudioState): void {
     const B = st.background;
     const f = this.folder(pane, 'Background', true);
-    f.addBinding(B, 'type', { label: 'fill', options: { solid: 'solid', 'linear gradient': 'linear', 'radial gradient': 'radial', 'ambient (two soft glows)': 'ambient' } }).on('change', () => this.build());
+    f.addBinding(B, 'type', { label: 'fill', options: { solid: 'solid', 'linear gradient': 'linear', 'radial gradient': 'radial', 'ambient (two soft glows)': 'ambient' } }).on('change', () => this.rebuild());
     f.addBinding(B, 'color', { label: B.type === 'solid' ? 'color' : B.type === 'ambient' ? 'base color' : B.type === 'radial' ? 'centre color' : 'start color' });
     if (B.type === 'ambient') {
       f.addBinding(B, 'color2', { label: 'upper-left glow' });
@@ -228,14 +242,14 @@ export class Panel {
     const sel = { id: app.selectedId ?? '' };
     f.addBinding(sel, 'id', { label: 'selected', options }).on('change', (ev) => {
       app.selectedId = ev.value || null;
-      this.build();
+      this.rebuild();
     });
 
     const s = app.selected;
     if (!s) return;
     const sf = f.addFolder({ title: `Shape ${st.shapes.indexOf(s) + 1}`, expanded: true });
-    sf.addBinding(s, 'type', { options: { circle: 'circle', bar: 'bar', 'bar rows': 'rows' } }).on('change', () => this.build());
-    sf.addBinding(s, 'fill', { options: { solid: 'solid', 'linear gradient': 'linear', 'core glow (edge → centre)': 'core' } }).on('change', () => this.build());
+    sf.addBinding(s, 'type', { options: { circle: 'circle', bar: 'bar', 'bar rows': 'rows' } }).on('change', () => this.rebuild());
+    sf.addBinding(s, 'fill', { options: { solid: 'solid', 'linear gradient': 'linear', 'core glow (edge → centre)': 'core' } }).on('change', () => this.rebuild());
     sf.addBinding(s, 'color', { label: s.fill === 'core' ? 'edge color' : s.fill === 'linear' ? 'start color' : 'color' });
     if (s.fill !== 'solid') sf.addBinding(s, 'color2', { label: s.fill === 'core' ? 'centre color' : 'end color' });
     if (s.fill === 'core') sf.addBinding(s, 'coreSize', { label: 'core size', min: 0.02, max: 1, step: 0.01 });
@@ -259,6 +273,7 @@ export class Panel {
     sf.addBinding(s, 'blur', { label: 'blur / soft edge', min: 0, max: 200, step: 0.5 });
     sf.addBinding(s, 'glow', { min: 0, max: 2, step: 0.01 });
     sf.addBinding(s, 'glowRadius', { label: 'glow radius', min: 4, max: 600, step: 1 });
+    if (st.motion.enabled) sf.addBinding(s, 'still', { label: 'hold still' });
     sf.addButton({ title: 'Duplicate' }).on('click', () => {
       if (st.shapes.length >= MAX_SHAPES) return;
       const d = { ...s, id: newId(), x: s.x + 30, y: s.y + 30 };
@@ -363,6 +378,30 @@ export class Panel {
     });
   }
 
+  // ------------------------------------------------------------------ motion
+
+  private buildMotion(pane: Pane, st: StudioState): void {
+    const app = this.app;
+    const m = st.motion;
+    const f = this.folder(pane, 'Motion');
+    f.addBinding(m, 'enabled', { label: 'motion' }).on('change', () => {
+      // Start moving straight away, unless the system asks for reduced motion.
+      app.setPlaying(m.enabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      this.rebuild();
+    });
+    if (!m.enabled) return;
+    f.addBinding(m, 'amount', { min: 0, max: 2, step: 0.01 });
+    f.addBinding(m, 'duration', { label: 'loop length', options: Object.fromEntries(LOOP_DURATIONS.map((d) => [`${d} s`, d])) });
+    const play = f.addButton({ title: app.playing ? 'Pause' : 'Play' });
+    play.on('click', () => {
+      app.setPlaying(!app.playing);
+      play.title = app.playing ? 'Pause' : 'Play';
+    });
+    f.addButton({ title: 'New moment' }).on('click', () => app.newMoment());
+    f.addBinding(m, 'animateGrain', { label: 'animate grain' });
+    f.addBinding(m, 'videoQuality', { label: 'video quality', options: { 'web (smaller, lighter grain)': 'web', 'high (grain as in the still)': 'high' } });
+  }
+
   private loadHDR(): void {
     const input = document.createElement('input');
     input.type = 'file';
@@ -412,14 +451,14 @@ export class Panel {
         e.width = fm.w;
         app.enforceCropAspect('center');
       }
-      this.build();
+      this.rebuild();
     });
     const aspectOpts: Record<string, string> = {};
     for (const k of Object.keys(ASPECTS)) aspectOpts[k] = k;
     f.addBinding(c, 'aspect', { options: aspectOpts }).on('change', () => {
       c.target = '';
       app.enforceCropAspect('center');
-      this.build();
+      this.rebuild();
     });
     if (c.aspect === 'custom') {
       const onCustom = () => {
@@ -454,12 +493,12 @@ export class Panel {
         return buildFileName(app.state);
       },
     };
-    f.addBinding(info, 'size', { readonly: true, label: 'output' });
-    f.addBinding(e, 'format', { options: { 'PNG (alpha)': 'png', 'WebP (alpha)': 'webp', 'JPEG (flattened)': 'jpeg' } }).on('change', () => this.build());
+    this.readouts.add(f.addBinding(info, 'size', { readonly: true, label: 'output' }));
+    f.addBinding(e, 'format', { options: { 'PNG (alpha)': 'png', 'WebP (alpha)': 'webp', 'JPEG (flattened)': 'jpeg' } }).on('change', () => this.rebuild());
     if (e.format !== 'png') f.addBinding(e, 'quality', { min: 0.3, max: 1, step: 0.01 });
     f.addBinding(e, 'supersample', { label: 'supersample', options: { '1× (fast)': 1, '2×': 2, '3×': 3, '4× (best)': 4 } });
     f.addBinding(e, 'filePattern', { label: 'file pattern' });
-    f.addBinding(info, 'file', { readonly: true, label: 'file name' });
+    this.readouts.add(f.addBinding(info, 'file', { readonly: true, label: 'file name' }));
     f.addButton({ title: '⬇  Export image' }).on('click', () => this.doExport());
   }
 

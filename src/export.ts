@@ -1,4 +1,5 @@
 import type { Renderer, OutputMode } from './renderer/Renderer';
+import { resolveFrame } from './motion';
 import { FORMATS, StudioState, aspectLabel, aspectRatio } from './state';
 
 export const SIZE_PRESETS: Record<string, number> = {
@@ -17,8 +18,11 @@ export function outputSize(state: StudioState): { w: number; h: number } {
   return { w, h };
 }
 
-/** Expand the file-name pattern. Tokens: {preset} {target} {ratio} {w} {h} {format} {date} {time} */
-export function buildFileName(state: StudioState): string {
+/**
+ * Expand the file-name pattern. Tokens: {preset} {target} {ratio} {w} {h} {format} {date} {time}
+ * `ext` replaces the image extension (the video export passes 'mp4').
+ */
+export function buildFileName(state: StudioState, ext?: string): string {
   const { w, h } = outputSize(state);
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -34,7 +38,7 @@ export function buildFileName(state: StudioState): string {
     time: `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`,
   };
   const base = (state.export.filePattern || 'webspenser-glass-{target}-{preset}').replace(/\{(\w+)\}/g, (m, k) => tokens[k] ?? m);
-  return `${base.replace(/[\\/:*?"<>|]+/g, '-')}.${EXT[state.export.format]}`;
+  return `${base.replace(/[\\/:*?"<>|]+/g, '-')}.${ext ?? EXT[state.export.format]}`;
 }
 
 function slug(s: string): string {
@@ -55,7 +59,9 @@ export async function exportImage(
   // JPEG has no alpha: flatten onto the background colour. PNG/WebP keep alpha.
   const mode: OutputMode = fmt === 'jpeg' ? 2 : 1;
   const crop = state.crop;
-  const pixels = await renderer.renderExport(state, { x: crop.x, y: crop.y, w: crop.w, h: crop.w / aspectRatio(crop) }, w, h, state.export.supersample, mode, onProgress);
+  // The still is the motion's current moment. With motion off this is the state itself.
+  const drawn = resolveFrame(state, state.motion.phase);
+  const pixels = await renderer.renderExport(drawn.state, { x: crop.x, y: crop.y, w: crop.w, h: crop.w / aspectRatio(crop) }, w, h, state.export.supersample, mode, onProgress, drawn.extras);
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
