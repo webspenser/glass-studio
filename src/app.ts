@@ -1,6 +1,7 @@
 import { Renderer, Quality, Region } from './renderer/Renderer';
 import { FORMATS, Shape, StudioState, aspectRatio, cloneState } from './state';
 import { saveLastSession } from './presets';
+import { enforceCropAspect } from './format';
 import { RenderExtras, pinMotionKeys, resolveFrame } from './motion';
 import { outputSize } from './export';
 
@@ -211,17 +212,7 @@ export class App {
 
   /** Keep crop.h consistent with the chosen aspect ratio. */
   enforceCropAspect(anchor: 'center' | 'topleft' = 'center'): void {
-    const c = this.state.crop;
-    const ar = aspectRatio(c);
-    const area = c.w * c.h;
-    const w = Math.sqrt(area * ar);
-    const h = w / ar;
-    if (anchor === 'center') {
-      c.x += (c.w - w) / 2;
-      c.y += (c.h - h) / 2;
-    }
-    c.w = w;
-    c.h = h;
+    enforceCropAspect(this.state.crop, anchor);
   }
 
   // ------------------------------------------------------------ shapes

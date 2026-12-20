@@ -3,6 +3,7 @@ import type { App } from '../app';
 import { showError } from '../app';
 import { ASPECTS, FORMATS, LOOP_DURATIONS, ShapeType, StudioState, cloneState, makeShape, newId } from '../state';
 import { GROUNDS, LIGHTS, SCENES, STUDIO_FLUTE_SHARE, Look, applyLook } from '../looks';
+import { applyFormat } from '../format';
 import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPresets, starterPresets } from '../presets';
 import { SIZE_PRESETS, buildFileName, downloadBlob, exportImage, outputSize } from '../export';
 import { parseHDR } from '../hdr';
@@ -451,14 +452,7 @@ export class Panel {
     const formatOpts: Record<string, string> = { '— none —': '' };
     for (const fm of FORMATS) formatOpts[`${fm.label} · ${fm.w} × ${fm.h}`] = fm.id;
     f.addBinding(c, 'target', { label: 'format', options: formatOpts }).on('change', (ev) => {
-      const fm = FORMATS.find((x) => x.id === ev.value);
-      if (fm) {
-        c.aspect = 'custom';
-        c.customW = fm.w;
-        c.customH = fm.h;
-        e.width = fm.w;
-        app.enforceCropAspect('center');
-      }
+      applyFormat(st, ev.value);
       this.rebuild();
     });
     const aspectOpts: Record<string, string> = {};
