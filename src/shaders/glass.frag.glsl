@@ -34,6 +34,7 @@ uniform float uBevelHighlight;
 uniform float uInnerShadow;
 uniform float uReflection;
 uniform float uSpecular;
+uniform float uShading;      // 0..1 artistic cylinder shading of the transmitted image
 uniform vec3 uLightDir;
 uniform int uSamples;        // spectral x blur taps (quality knob)
 
@@ -161,6 +162,12 @@ void main() {
     vec3 absorb = pow(tint, vec3(path / max(uThickness, 1.0) / cosIn));
     float bev = bevelWeight(u);
     float edgeShadow = 1.0 - uInnerShadow * (0.6 * bev + 0.4 * smoothstep(0.3, 0.5, abs(u)));
+    // Face shading: not physical for pure transmission, but it is how fluted
+    // glass reads in product photography — the side of each reed facing the
+    // key light glows, the far side falls into shadow.
+    vec3 Ls = normalize(vec3(L.xy, 0.35));
+    float facingL = dot(nF, Ls);
+    edgeShadow *= mix(1.0, smoothstep(-0.55, 0.75, facingL) * 1.25, uShading);
 
     float F = fresnel(dot(nF, V), uIor);
     float rough = clamp(uRoughness, 0.02, 1.0);

@@ -28,6 +28,31 @@ export interface Shape {
   /** soft additive glow around the shape. */
   glow: number; // strength 0..2
   glowRadius: number; // scene units
+  /** fill: solid colour, linear gradient across the shape, or "core" (edge colour -> centre colour). */
+  fill: ShapeFill;
+  /** second gradient colour (linear: end colour; core: centre colour). */
+  color2: string;
+  /** linear gradient direction in the shape's own frame, degrees. */
+  gradientAngle: number;
+}
+
+export type ShapeFill = 'solid' | 'linear' | 'core';
+
+export type BackgroundType = 'solid' | 'linear' | 'radial';
+
+/**
+ * Background fill. Gradient geometry is relative to the crop rectangle
+ * (0..1), so it stays framed the same way when you move or resize the crop.
+ */
+export interface Background {
+  type: BackgroundType;
+  color: string; // solid colour / gradient start (radial: centre)
+  color2: string; // gradient end (radial: edge)
+  angle: number; // linear: direction in degrees (0 = left -> right)
+  cx: number; // radial centre, fraction of crop width
+  cy: number; // radial centre, fraction of crop height
+  radius: number; // radial radius, fraction of the crop's longer side
+  transparent: boolean;
 }
 
 export type GlassProfile = 'flat' | 'convex' | 'concave';
@@ -47,6 +72,8 @@ export interface GlassSettings {
   profile: GlassProfile;
   /** how strongly curved the reeded/fluted profile is, 0..1. */
   curvature: number;
+  /** reed cross-section shape: 1 = pointed, 2 = round, 4-8 = flat top with tight shoulders. */
+  profileShape: number;
   ior: number;
   dispersion: number;
   roughness: number;
@@ -60,6 +87,8 @@ export interface GlassSettings {
   innerShadow: number;
   reflection: number;
   specular: number;
+  /** artistic light/dark shading across each reed (0 = physically neutral). */
+  shading: number;
 }
 
 export interface LightingSettings {
@@ -106,7 +135,7 @@ export interface ExportSettings {
 export interface StudioState {
   version: 1;
   name: string;
-  background: { color: string; transparent: boolean };
+  background: Background;
   shapes: Shape[];
   glass: GlassSettings;
   lighting: LightingSettings;
@@ -157,6 +186,9 @@ export function makeShape(partial: Partial<Shape> = {}): Shape {
     blur: 0,
     glow: 0.25,
     glowRadius: 120,
+    fill: 'solid',
+    color2: '#ffffff',
+    gradientAngle: 90,
     ...partial,
   };
 }
@@ -165,7 +197,7 @@ export function defaultState(): StudioState {
   return {
     version: 1,
     name: 'Untitled',
-    background: { color: '#051b3e', transparent: false },
+    background: { type: 'solid', color: '#051b3e', color2: '#020a18', angle: 0, cx: 0.5, cy: 0.5, radius: 0.75, transparent: false },
     shapes: [makeShape({ color: '#f4c542' })],
     glass: {
       enabled: true,
@@ -177,6 +209,7 @@ export function defaultState(): StudioState {
       arrayRotation: 0,
       profile: 'convex',
       curvature: 0.85,
+      profileShape: 2,
       ior: 1.5,
       dispersion: 0.03,
       roughness: 0.08,
@@ -189,6 +222,7 @@ export function defaultState(): StudioState {
       innerShadow: 0.35,
       reflection: 0.6,
       specular: 0.6,
+      shading: 0,
     },
     lighting: {
       lightAngle: -60,

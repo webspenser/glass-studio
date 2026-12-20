@@ -3,3 +3,4 @@ dist
 .DS_Store
 .playwright-mcp
 .wrangler
+ref-target.png

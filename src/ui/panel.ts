@@ -144,9 +144,25 @@ export class Panel {
   // ------------------------------------------------------------------ background
 
   private buildBackground(pane: Pane, st: StudioState): void {
+    const B = st.background;
     const f = this.folder(pane, 'Background', true);
-    f.addBinding(st.background, 'color', { label: 'color' });
-    f.addBinding(st.background, 'transparent', { label: 'transparent' });
+    f.addBinding(B, 'type', { label: 'fill', options: { solid: 'solid', 'linear gradient': 'linear', 'radial gradient': 'radial' } }).on('change', () => this.build());
+    f.addBinding(B, 'color', { label: B.type === 'solid' ? 'color' : B.type === 'radial' ? 'centre color' : 'start color' });
+    if (B.type !== 'solid') {
+      f.addBinding(B, 'color2', { label: B.type === 'radial' ? 'edge color' : 'end color' });
+      f.addButton({ title: 'Swap colors' }).on('click', () => {
+        [B.color, B.color2] = [B.color2, B.color];
+        this.app.invalidate();
+        this.pane.refresh();
+      });
+    }
+    if (B.type === 'linear') f.addBinding(B, 'angle', { label: 'angle °', min: -180, max: 180, step: 1 });
+    if (B.type === 'radial') {
+      f.addBinding(B, 'cx', { label: 'centre x', min: -0.5, max: 1.5, step: 0.005 });
+      f.addBinding(B, 'cy', { label: 'centre y', min: -0.5, max: 1.5, step: 0.005 });
+      f.addBinding(B, 'radius', { min: 0.05, max: 2, step: 0.005 });
+    }
+    f.addBinding(B, 'transparent', { label: 'transparent' });
   }
 
   // ------------------------------------------------------------------ shapes
@@ -187,7 +203,10 @@ export class Panel {
     if (!s) return;
     const sf = f.addFolder({ title: `Shape ${st.shapes.indexOf(s) + 1}`, expanded: true });
     sf.addBinding(s, 'type', { options: { circle: 'circle', bar: 'bar' } }).on('change', () => this.build());
-    sf.addBinding(s, 'color');
+    sf.addBinding(s, 'fill', { options: { solid: 'solid', 'linear gradient': 'linear', 'core glow (edge → centre)': 'core' } }).on('change', () => this.build());
+    sf.addBinding(s, 'color', { label: s.fill === 'core' ? 'edge color' : s.fill === 'linear' ? 'start color' : 'color' });
+    if (s.fill !== 'solid') sf.addBinding(s, 'color2', { label: s.fill === 'core' ? 'centre color' : 'end color' });
+    if (s.fill === 'linear') sf.addBinding(s, 'gradientAngle', { label: 'gradient angle °', min: -180, max: 180, step: 1 });
     sf.addBinding(s, 'opacity', { min: 0, max: 1, step: 0.01 });
     sf.addBinding(s, 'x', { min: st.crop.x - st.crop.w * 0.5, max: st.crop.x + st.crop.w * 1.5, step: 1 });
     sf.addBinding(s, 'y', { min: st.crop.y - st.crop.h * 0.5, max: st.crop.y + st.crop.h * 1.5, step: 1 });
@@ -244,6 +263,7 @@ export class Panel {
 
     const o = f.addFolder({ title: 'Optics', expanded: true });
     o.addBinding(g, 'curvature', { label: 'profile depth', min: 0, max: 1, step: 0.01 });
+    o.addBinding(g, 'profileShape', { label: 'reed shape', min: 1, max: 10, step: 0.05 });
     o.addBinding(g, 'ior', { label: 'IOR', min: 1, max: 2.4, step: 0.001 });
     o.addBinding(g, 'dispersion', { min: 0, max: 0.2, step: 0.001 });
     o.addBinding(g, 'roughness', { label: 'frost / roughness', min: 0, max: 1, step: 0.005 });
@@ -258,6 +278,7 @@ export class Panel {
     s.addBinding(g, 'innerShadow', { label: 'inner shadow', min: 0, max: 1, step: 0.01 });
     s.addBinding(g, 'reflection', { min: 0, max: 2, step: 0.01 });
     s.addBinding(g, 'specular', { min: 0, max: 3, step: 0.01 });
+    s.addBinding(g, 'shading', { label: 'reed shading', min: 0, max: 1, step: 0.01 });
   }
 
   // ------------------------------------------------------------------ lighting

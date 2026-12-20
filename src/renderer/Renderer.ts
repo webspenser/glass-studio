@@ -13,6 +13,8 @@ const HEADER = '#version 300 es\n';
 export const MAX_SHAPES = 16;
 export const SHAPE_IDS = { circle: 0, bar: 1 } as const;
 export const PROFILE_IDS = { flat: 0, convex: 1, concave: 2 } as const;
+export const FILL_IDS = { solid: 0, linear: 1, core: 2 } as const;
+export const BG_TYPE_IDS = { solid: 0, linear: 1, radial: 2 } as const;
 
 export type Quality = 'preview' | 'full' | 'export';
 export type OutputMode = 0 | 1 | 2; // premultiplied | straight | flattened
@@ -47,6 +49,7 @@ export class Renderer {
   private shapeB = new Float32Array(MAX_SHAPES * 4);
   private shapeC = new Float32Array(MAX_SHAPES * 4);
   private shapeD = new Float32Array(MAX_SHAPES * 4);
+  private shapeE = new Float32Array(MAX_SHAPES * 4);
   readonly maxTex: number;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -215,11 +218,16 @@ export class Renderer {
     bindTarget(gl, this.bgT);
     const bg = this.bgProg.use();
     bg.f('uRes', bw, bh).f('uOrigin', bgOriginX, bgOriginY).f('uScale', bgScale);
-    const [br, bgc, bb] = hexToLinear(state.background.color);
-    bg.f('uBgColor', br, bgc, bb, state.background.transparent ? 0 : 1);
+    const B = state.background;
+    const crop = state.crop;
+    bg.f('uBgColor', ...hexToRgb(B.color), B.transparent ? 0 : 1)
+      .f('uBgColor2', ...hexToRgb(B.color2))
+      .i('uBgType', BG_TYPE_IDS[B.type] ?? 0)
+      .f('uCrop', crop.x, crop.y, crop.w, crop.h)
+      .f('uBgGrad', B.angle * DEG, B.cx, B.cy, B.radius);
     this.uploadShapes(state);
     bg.i('uShapeCount', Math.min(state.shapes.length, MAX_SHAPES));
-    bg.v4('uShapeA', this.shapeA).v4('uShapeB', this.shapeB).v4('uShapeC', this.shapeC).v4('uShapeD', this.shapeD);
+    bg.v4('uShapeA', this.shapeA).v4('uShapeB', this.shapeB).v4('uShapeC', this.shapeC).v4('uShapeD', this.shapeD).v4('uShapeE', this.shapeE);
     this.setSlatUniforms(bg, state);
     const lightDir = this.lightDir(state);
     bg.i('uGlassOn', g.enabled ? 1 : 0)
@@ -263,6 +271,7 @@ export class Renderer {
       .f('uInnerShadow', g.innerShadow)
       .f('uReflection', g.reflection)
       .f('uSpecular', g.specular)
+      .f('uShading', g.shading ?? 0)
       .f('uLightDir', ...lightDir)
       .i('uSamples', SAMPLES[quality]);
     this.draw();
@@ -309,6 +318,7 @@ export class Renderer {
       .f('uThickness', Math.max(0.5, g.thickness))
       .i('uProfile', PROFILE_IDS[g.profile] ?? 1)
       .f('uCurvature', g.curvature)
+      .f('uProfileExp', Math.max(1, Math.min(12, g.profileShape ?? 2)))
       .f('uBevel', g.bevel);
   }
 
@@ -324,7 +334,8 @@ export class Renderer {
       this.shapeA.set([s.x, s.y, s.rotation * DEG, SHAPE_IDS[s.type] ?? 0], o);
       this.shapeB.set([hw, hh, isBar ? s.roundness * Math.min(hw, hh) : hw, s.blur], o);
       this.shapeC.set([r, g, b, s.opacity], o);
-      this.shapeD.set([s.glow, s.glowRadius, 0, 0], o);
+      this.shapeD.set([s.glow, s.glowRadius, (s.gradientAngle ?? 0) * DEG, FILL_IDS[s.fill] ?? 0], o);
+      this.shapeE.set([...hexToLinear(s.color2 ?? s.color), 0], o);
     }
   }
 }

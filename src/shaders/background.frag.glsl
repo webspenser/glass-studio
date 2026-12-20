@@ -10,12 +10,19 @@
 
 #define MAX_SHAPES 16
 
-uniform vec4 uBgColor;          // linear rgb, a = 0 when transparent
+// Background fill. Colours are sRGB so gradients blend the way designers expect;
+// they are converted to linear after mixing.
+uniform vec4 uBgColor;          // sRGB start colour, a = 0 when transparent
+uniform vec3 uBgColor2;         // sRGB end colour
+uniform int uBgType;            // 0 solid, 1 linear, 2 radial
+uniform vec4 uCrop;             // crop rect x, y, w, h (gradients are framed by it)
+uniform vec4 uBgGrad;           // angle(rad), cx, cy (0..1 of crop), radius (0..1 of longer side)
 uniform int uShapeCount;
 uniform vec4 uShapeA[MAX_SHAPES]; // x, y, rotation(rad), type
 uniform vec4 uShapeB[MAX_SHAPES]; // halfW, halfH, cornerRadius, blur
 uniform vec4 uShapeC[MAX_SHAPES]; // linear rgb, opacity
-uniform vec4 uShapeD[MAX_SHAPES]; // glow, glowRadius, -, -
+uniform vec4 uShapeD[MAX_SHAPES]; // glow, glowRadius, gradientAngle(rad), fill (0 solid, 1 linear, 2 core)
+uniform vec4 uShapeE[MAX_SHAPES]; // linear rgb of the second gradient colour, -
 
 uniform int uGlassOn;
 uniform vec3 uLightDir;       // unit vector toward the key light (scene space, z toward viewer)
@@ -43,6 +50,46 @@ float shapeSDF(int i, vec2 p) {
   int type = int(a.w + 0.5);
   if (type == 0) return sdCircle(lp, b.x);
   return sdRoundBox(lp, b.xy, b.z);
+}
+
+// Background colour at p (linear, not premultiplied).
+vec3 backgroundColor(vec2 p) {
+  if (uBgType == 0) return srgbToLinear(uBgColor.rgb);
+  vec2 c = uCrop.xy + uBgGrad.yz * uCrop.zw;
+  float t;
+  if (uBgType == 1) {
+    // Linear: 0 at one crop edge, 1 at the opposite edge, along the chosen angle.
+    vec2 dir = vec2(cos(uBgGrad.x), sin(uBgGrad.x));
+    float extent = abs(dir.x) * uCrop.z + abs(dir.y) * uCrop.w;
+    t = 0.5 + dot(p - (uCrop.xy + 0.5 * uCrop.zw), dir) / max(extent, 1e-3);
+  } else {
+    t = length(p - c) / max(uBgGrad.w * max(uCrop.z, uCrop.w), 1e-3);
+  }
+  t = clamp(t, 0.0, 1.0);
+  t = t * t * (3.0 - 2.0 * t); // smooth ends, no visible "edge" at the stops
+  return srgbToLinear(mix(uBgColor.rgb, uBgColor2, t));
+}
+
+// Fill colour of shape i at p, given its signed distance d (linear rgb).
+vec3 shapeFill(int i, vec2 p, float d) {
+  vec4 a = uShapeA[i];
+  vec4 b = uShapeB[i];
+  vec4 g = uShapeD[i];
+  int fill = int(g.w + 0.5);
+  if (fill == 0) return uShapeC[i].rgb;
+  float t;
+  if (fill == 1) {
+    vec2 lp = rot2(-a.z) * (p - a.xy);
+    vec2 dir = vec2(cos(g.z), sin(g.z));
+    float extent = abs(dir.x) * b.x + abs(dir.y) * b.y;
+    t = clamp(0.5 + 0.5 * dot(lp, dir) / max(extent, 1e-3), 0.0, 1.0);
+  } else {
+    // Core: edge colour at the outline, second colour along the centre line.
+    float inner = int(a.w + 0.5) == 0 ? b.x : min(b.x, b.y);
+    t = clamp(-d / max(inner, 1e-3), 0.0, 1.0);
+    t = t * t; // ease-in: a narrow hot core with the edge colour around it
+  }
+  return mix(uShapeC[i].rgb, uShapeE[i].rgb, t);
 }
 
 // --- Light transport through the slats onto this plane -----------------------
@@ -83,8 +130,7 @@ float glassLight(vec2 p) {
 void main() {
   vec2 p = scenePos();
   float px = uScale;
-  vec4 col = uBgColor;
-  col.rgb *= col.a; // premultiply
+  vec4 col = vec4(backgroundColor(p) * uBgColor.a, uBgColor.a); // premultiplied
 
   vec3 glow = vec3(0.0);
   float glowA = 0.0;
@@ -97,7 +143,8 @@ void main() {
     float soft = max(b.w, px * 0.75);
     float cov = smoothstep(soft, -soft, d) * c.a;
     // "over" composite in premultiplied space
-    col = vec4(c.rgb * cov, cov) + col * (1.0 - cov);
+    vec3 fillCol = shapeFill(i, p, d);
+    col = vec4(fillCol * cov, cov) + col * (1.0 - cov);
     if (g.x > 0.0) {
       // Gaussian halo: fades to nothing by ~2 radii (an exponential tail tints everything).
       float dd = max(d, 0.0) / max(g.y, 1.0);

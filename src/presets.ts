@@ -63,7 +63,27 @@ export function starterPresets(): StudioState[] {
   bars.crop.x = -440;
   bars.crop.y = -330;
 
-  return [deepCove, eucalyptus, bars];
+  // Tuned to match a reference banner: a soft Lumen bar seen through strong
+  // convex reeds. The glass sits far from the background (distance 220), so
+  // each reed shows the bar inverted and squeezed into a steep streak.
+  const diagonal = defaultState();
+  diagonal.name = 'Deep Cove + Lumen diagonal banner';
+  Object.assign(diagonal.background, { type: 'radial', color: '#0c2349', color2: '#030a17', cx: 0.36, cy: 0.35, radius: 0.75 });
+  diagonal.shapes = [
+    makeShape({ type: 'bar', fill: 'core', color: BRAND.lumen, color2: BRAND.white, opacity: 0.82, x: -15, y: 0, width: 2400, height: 150, roundness: 1, rotation: -56, blur: 45, glow: 0 }),
+  ];
+  Object.assign(diagonal.glass, {
+    slatWidth: 57.6, gap: 0, profile: 'convex', curvature: 0.95, profileShape: 2.8, ior: 1.5, dispersion: 0.01, roughness: 0.03,
+    tint: '#dfeaff', tintStrength: 0.1, thickness: 14, distance: 220, bevel: 0.05, bevelHighlight: 0.05,
+    innerShadow: 0.5, reflection: 0.45, specular: 0.8, shading: 1,
+  });
+  // envRotation puts the key strip light on the right shoulder of each reed.
+  Object.assign(diagonal.lighting, { lightAngle: -160, lightElevation: 50, caustics: 0.1, shadow: 0.3, envRotation: -86 });
+  Object.assign(diagonal.post, { grain: 0.03, grainSize: 1 });
+  Object.assign(diagonal.crop, { aspect: 'custom', customW: 193, customH: 75, x: -965, y: -375, w: 1930, h: 750 });
+  diagonal.export.width = 1930;
+
+  return [deepCove, eucalyptus, bars, diagonal];
 }
 
 const STORAGE_KEY = 'fluted-glass-studio.presets.v1';
@@ -144,6 +164,16 @@ export function randomize(current: StudioState): StudioState {
   const s = cloneState(current);
   s.name = 'Random';
   s.background.color = pick(BG_CHOICES);
+  if (Math.random() < 0.5) {
+    s.background.type = Math.random() < 0.6 ? 'radial' : 'linear';
+    s.background.color2 = pick(BG_CHOICES.filter((c) => c !== s.background.color));
+    s.background.angle = rand(-180, 180);
+    s.background.cx = rand(0.2, 0.8);
+    s.background.cy = rand(0.2, 0.8);
+    s.background.radius = rand(0.5, 1.1);
+  } else {
+    s.background.type = 'solid';
+  }
   const fgPool = FG_CHOICES.filter((c) => c !== s.background.color);
   const cx = s.crop.x + s.crop.w / 2;
   const cy = s.crop.y + s.crop.h / 2;
@@ -165,6 +195,8 @@ export function randomize(current: StudioState): StudioState {
         blur: Math.random() < 0.25 ? rand(2, 30) : 0,
         glow: rand(0, 0.45),
         glowRadius: rand(60, 200),
+        fill: Math.random() < 0.3 ? 'core' : 'solid',
+        color2: BRAND.white,
       }),
     );
   }
@@ -179,6 +211,8 @@ export function randomize(current: StudioState): StudioState {
   g.ior = rand(1.42, 1.62);
   g.dispersion = rand(0, 0.06);
   g.roughness = rand(0, 0.3);
+  g.shading = Math.random() < 0.5 ? 0 : rand(0.3, 1);
+  g.profileShape = Math.random() < 0.5 ? 2 : rand(1.6, 4);
   g.tintStrength = rand(0, 0.3);
   g.thickness = rand(14, 40);
   g.distance = rand(30, 110);

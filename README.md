@@ -48,6 +48,14 @@ The app requires WebGL2, which every current desktop browser has. WebP export ne
 | Crop | Drag the crop border or its label to move it. Drag a corner to resize it; the aspect ratio stays locked. |
 | Export | **Crop & export → Export image**. |
 
+### Backgrounds and shapes
+
+- **Background fill**: solid, linear gradient (angle) or radial gradient (centre and radius). Gradient positions are relative to the crop, so the framing stays the same when you move or resize the crop. Colours blend in sRGB, the way design tools do.
+- **Shapes**: add as many as you need, up to 16 circles and bars, with **+ Circle** / **+ Bar**. Click a shape on the canvas or pick it from **selected** to edit it. **Bring forward** / **Send backward** change the stacking order.
+- **Shape fill**: solid, linear gradient (angle in the shape's own frame) or **core glow**. Core glow uses the edge colour at the outline and blends to the centre colour along the middle, which gives a hot-core light bar look.
+- **Reed shape** (Glass → Optics): the reed's cross-section, as a superellipse. 2 is a semicircle (the classic reed), 1 is a pointed ridge, and values above 2 flatten the top and push the curvature into tight shoulders near the edges. Tight shoulders turn environment reflections into thin, sharp specular lines; around 2.5–3 gives that while keeping the strong lens effect in the middle. Use **env rotation** to choose which shoulder catches the light.
+- **Reed shading** (Glass → Surface): darkens the side of each reed that faces away from the key light (**light angle**). It isn't physically correct, but it is how fluted glass usually looks in product photography. Set it to 0 for neutral glass.
+
 Units are scene units, which equal CSS pixels at 100% zoom. Every size (slat width, blur, glow, grain) is stored in scene units. Export maps the crop rectangle onto the output pixels, so a 1080 export and a 4K export of the same crop look identical. The 4K one simply has more detail.
 
 ### Quality modes
@@ -114,7 +122,8 @@ Tone mapping defaults to **none (brand-exact)**, so a flat brand colour comes ou
 ### Extending
 
 - **New shape type.** Add an SDF and a branch in `shapeSDF()` in `src/shaders/background.frag.glsl`. Add an id to `SHAPE_IDS` in `src/renderer/Renderer.ts` and to `ShapeType` in `src/state.ts`. Add hit-testing in `App.hitTest()` (`src/app.ts`) and the type option in `src/ui/panel.ts`. Shape parameters travel through four `vec4` uniform arrays (`uShapeA`–`uShapeD`), so use a spare component or add an array.
-- **New glass profile.** Add a branch to `profileNormalX()` (surface slope across the bar) and `profilePath()` (glass thickness) in `src/shaders/slats.glsl`. Add an id to `PROFILE_IDS` in `Renderer.ts` and to `GlassProfile` in `state.ts`, and add the panel option. The caustic model in `background.frag` treats non-flat profiles as cylindrical lenses.
+- **New glass profile.** For new cross-sections, first try the superellipse (`reedHeight()` / `reedNormalX()`). Otherwise add a branch to `profileNormalX()` (surface slope across the bar) and `profilePath()` (glass thickness) in `src/shaders/slats.glsl`. Add an id to `PROFILE_IDS` in `Renderer.ts` and to `GlassProfile` in `state.ts`, and add the panel option. The caustic model in `background.frag` treats non-flat profiles as cylindrical lenses.
+- **Tuning against a reference image.** The "Deep Cove + Lumen diagonal banner" preset was tuned against a reference banner. The setting that matters most is **gap to background**: the further the glass sits from the shapes, the more each convex reed squeezes and flips what is behind it. Past the reed's focal length the image inverts, which turns a diagonal bar into steep streaks that lean the opposite way.
 - **New setting.** Add it to `StudioState` and `defaultState()`. Then bind it in `panel.ts` and pass it as a uniform in `Renderer.ts`. Presets, JSON import/export and randomize pick it up automatically, and older presets fall back to the default value.
 
 ## Project layout

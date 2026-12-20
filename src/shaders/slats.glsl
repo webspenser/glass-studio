@@ -20,6 +20,7 @@ uniform float uArrayRot;    // radians
 uniform float uThickness;   // T
 uniform int   uProfile;     // 0 flat, 1 convex (reeded), 2 concave (fluted)
 uniform float uCurvature;   // 0..1
+uniform float uProfileExp;  // reed cross-section superellipse exponent: <2 pointed, 2 round, >2 flat-top
 uniform float uBevel;       // fraction of the face width
 
 struct Slat {
@@ -61,13 +62,31 @@ Slat slatAt(vec2 p) {
   return s;
 }
 
+// Reed cross-section: a superellipse |X|^p + |Z|^p = 1 across the face
+// (X = 2u, -1..1). p = 2 is a semicircle; larger p flattens the top and pushes
+// all the curvature into tight shoulders near the edges, which is what turns
+// reflections into thin, sharp specular lines; p < 2 makes a pointed ridge.
+float reedHeight(float u) {
+  float X = min(abs(2.0 * u), 1.0);
+  return pow(max(1.0 - pow(X, uProfileExp), 0.0), 1.0 / uProfileExp);
+}
+
+// x component of the unit surface normal of the reed (full depth).
+// For p = 2 this is exactly 2u, i.e. the original circular reed.
+float reedNormalX(float u) {
+  float p = uProfileExp;
+  float X = clamp(abs(2.0 * u), 0.0, 0.9999);
+  float slope = pow(X, p - 1.0) * pow(max(1.0 - pow(X, p), 1e-6), 1.0 / p - 1.0); // |dZ/dX|
+  return sign(u) * slope / sqrt(1.0 + slope * slope);
+}
+
 // x component of the front-face normal in slat-local space (before yaw).
 // The face is curved only across the bar, never along it.
 float profileNormalX(float u) {
   float k = clamp(uCurvature, 0.0, 0.985);
   float nx = 0.0;
-  if (uProfile == 1) nx = 2.0 * u * k;        // convex: semicircular reed
-  else if (uProfile == 2) nx = -2.0 * u * k;  // concave: scooped flute
+  if (uProfile == 1) nx = reedNormalX(u) * k;        // convex: reed
+  else if (uProfile == 2) nx = -reedNormalX(u) * k;  // concave: scooped flute
   // Edge bevel: tilt the normal outward close to the edges.
   float edge = 0.5 - abs(u);
   if (uBevel > 0.0) {
@@ -80,7 +99,7 @@ float profileNormalX(float u) {
 // Glass path length through the face at u (for absorption + refraction shift).
 float profilePath(float u) {
   float r = 0.5 * uSlatWidth * uCurvature;
-  float dome = sqrt(max(1.0 - 4.0 * u * u, 0.0));
+  float dome = reedHeight(u);
   if (uProfile == 1) return uThickness + 0.5 * r * dome;
   if (uProfile == 2) return uThickness + 0.5 * r * (1.0 - dome);
   return uThickness;
