@@ -59,6 +59,15 @@ describe('design links', () => {
     await expect(readDesignLink('#d=1.')).rejects.toThrow(damaged);
   });
 
+  it('refuse a link that unpacks to something far larger than a design', async () => {
+    const damaged = 'This link is damaged and cannot be read.';
+    // 8 MB of spaces around a valid object deflates to a few kilobytes.
+    const bomb = await payloadOf('{"name":"x"' + ' '.repeat(8_000_000) + '}');
+    expect(bomb.length).toBeLessThan(50_000);
+    await expect(readDesignLink('#d=' + bomb)).rejects.toThrow(damaged);
+    await expect(readDesignLink('#d=1.' + 'A'.repeat(300_000))).rejects.toThrow(damaged);
+  });
+
   it('recognise a design hash', () => {
     expect(hasDesignLink('#d=1.abc')).toBe(true);
     expect(hasDesignLink('#other')).toBe(false);

@@ -34,9 +34,36 @@ function fromBase64Url(text: string): Uint8Array {
   return bytes;
 }
 
-async function pipe(bytes: Uint8Array, through: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+/** A real design is a few kilobytes. Anything far beyond these is not one. */
+const MAX_PAYLOAD_CHARS = 200_000;
+const MAX_JSON_BYTES = 2_000_000;
+
+/**
+ * Run bytes through a (de)compression stream. Stops as soon as the output
+ * passes `limit`, so a small link cannot unpack into a huge amount of memory.
+ */
+async function pipe(bytes: Uint8Array, through: CompressionStream | DecompressionStream, limit = Infinity): Promise<Uint8Array> {
   const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(through as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      throw new LinkError(DAMAGED);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
 }
 
 /** The part of a link after "#d=". */
@@ -68,9 +95,11 @@ export async function readDesignLink(input: string): Promise<StudioState> {
   if (!/^\d+$/.test(version)) throw new LinkError(DAMAGED);
   if (version !== VERSION) throw new LinkError('This link was made by a newer Glass Studio.');
 
+  if (payload.length > MAX_PAYLOAD_CHARS) throw new LinkError(DAMAGED);
+
   let parsed: unknown;
   try {
-    const json = await pipe(fromBase64Url(payload.slice(dot + 1)), new DecompressionStream('deflate-raw'));
+    const json = await pipe(fromBase64Url(payload.slice(dot + 1)), new DecompressionStream('deflate-raw'), MAX_JSON_BYTES);
     parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json));
   } catch {
     throw new LinkError(DAMAGED);
