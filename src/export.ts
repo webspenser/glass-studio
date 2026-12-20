@@ -1,0 +1,80 @@
+import type { Renderer, OutputMode } from './renderer/Renderer';
+import { StudioState, aspectLabel, aspectRatio } from './state';
+
+export const SIZE_PRESETS: Record<string, number> = {
+  '1080': 1080,
+  '1920': 1920,
+  '2560': 2560,
+  '4K (3840)': 3840,
+};
+
+const MIME = { png: 'image/png', webp: 'image/webp', jpeg: 'image/jpeg' } as const;
+const EXT = { png: 'png', webp: 'webp', jpeg: 'jpg' } as const;
+
+export function outputSize(state: StudioState): { w: number; h: number } {
+  const w = Math.max(16, Math.round(state.export.width));
+  const h = Math.max(16, Math.round(w / aspectRatio(state.crop)));
+  return { w, h };
+}
+
+/** Expand the file-name pattern. Tokens: {preset} {ratio} {w} {h} {format} {date} {time} */
+export function buildFileName(state: StudioState): string {
+  const { w, h } = outputSize(state);
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const tokens: Record<string, string> = {
+    preset: slug(state.name || 'glass'),
+    ratio: aspectLabel(state.crop),
+    w: String(w),
+    h: String(h),
+    format: state.export.format,
+    date: `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`,
+    time: `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`,
+  };
+  const base = (state.export.filePattern || '{preset}_{ratio}_{w}x{h}').replace(/\{(\w+)\}/g, (m, k) => tokens[k] ?? m);
+  return `${base.replace(/[\\/:*?"<>|]+/g, '-')}.${EXT[state.export.format]}`;
+}
+
+function slug(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\+/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export async function exportImage(
+  renderer: Renderer,
+  state: StudioState,
+  onProgress?: (f: number) => void,
+): Promise<{ blob: Blob; name: string; w: number; h: number }> {
+  const { w, h } = outputSize(state);
+  const fmt = state.export.format;
+  // JPEG has no alpha: flatten onto the background colour. PNG/WebP keep alpha.
+  const mode: OutputMode = fmt === 'jpeg' ? 2 : 1;
+  const crop = state.crop;
+  const pixels = await renderer.renderExport(state, { x: crop.x, y: crop.y, w: crop.w, h: crop.w / aspectRatio(crop) }, w, h, state.export.supersample, mode, onProgress);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { colorSpace: 'srgb' } as CanvasRenderingContext2DSettings)!;
+  ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Encoding failed'))), MIME[fmt], fmt === 'png' ? undefined : state.export.quality),
+  );
+  if (fmt === 'webp' && blob.type !== 'image/webp') {
+    throw new Error('This browser cannot encode WebP (Safari). Choose PNG or JPEG.');
+  }
+  return { blob, name: buildFileName(state), w, h };
+}
+
+export function downloadBlob(blob: Blob, name: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
