@@ -46,6 +46,8 @@ export interface Shape {
   rowFill: number;
   /** rows only: gap between bars in a row, as a fraction of the segment (0..1). */
   segmentGap: number;
+  /** hold still: this shape does not drift when motion is on. */
+  still: boolean;
 }
 
 export type ShapeFill = 'solid' | 'linear' | 'core';
@@ -159,6 +161,30 @@ export interface ExportSettings {
   filePattern: string;
 }
 
+export type VideoQuality = 'web' | 'high';
+/** Loop lengths offered for motion, in seconds. */
+export const LOOP_DURATIONS = [4, 6, 8, 12] as const;
+export const VIDEO_FPS = 30;
+
+/**
+ * Slow drifting motion. Everything completes a whole number of cycles per
+ * loop, so a loop always closes exactly. See src/motion.ts.
+ */
+export interface MotionSettings {
+  enabled: boolean;
+  /** scales how far everything travels, 0..2. */
+  amount: number;
+  /** loop length in seconds, one of LOOP_DURATIONS. */
+  duration: number;
+  /** the moment on screen, 0..1 through the loop. */
+  phase: number;
+  /** decides how the shapes are offset against each other. */
+  seed: number;
+  /** video only: a new grain pattern every frame (much larger files). */
+  animateGrain: boolean;
+  videoQuality: VideoQuality;
+}
+
 export interface StudioState {
   version: 1;
   name: string;
@@ -167,6 +193,7 @@ export interface StudioState {
   glass: GlassSettings;
   lighting: LightingSettings;
   post: PostSettings;
+  motion: MotionSettings;
   crop: CropSettings;
   export: ExportSettings;
 }
@@ -238,6 +265,7 @@ export function makeShape(partial: Partial<Shape> = {}): Shape {
     stagger: 0.37,
     rowFill: 0.56,
     segmentGap: 0.03,
+    still: false,
     ...partial,
   };
 }
@@ -289,6 +317,7 @@ export function defaultState(): StudioState {
       shadowSoftness: 12,
     },
     post: { toneMap: 'none', exposure: 0, grain: 0.04, grainSize: 1.2 },
+    motion: { enabled: false, amount: 1, duration: 8, phase: 0, seed: 1, animateGrain: false, videoQuality: 'web' },
     crop: { visible: true, aspect: '1:1', customW: 5, customH: 4, x: -400, y: -400, w: 800, h: 800, target: '' },
     export: { width: 2048, format: 'png', quality: 0.92, supersample: 2, filePattern: 'webspenser-glass-{target}-{preset}' },
   };
@@ -309,6 +338,7 @@ export function normalizeState(raw: unknown): StudioState {
     glass: merge(d.glass, r.glass),
     lighting: merge(d.lighting, r.lighting),
     post: merge(d.post, r.post),
+    motion: merge(d.motion, r.motion),
     crop: merge(d.crop, r.crop),
     export: merge(d.export, r.export),
   };
