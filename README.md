@@ -24,10 +24,7 @@ npm run preview    # serves dist/ locally to check the build
 
 The live site is https://glass-studio.webspenser.workers.dev. It is a static-assets-only Worker configured in `wrangler.jsonc`, with no server code.
 
-**Automatic deploys.** Every push to `main` runs `.github/workflows/deploy.yml`, which installs dependencies, type-checks and builds, then deploys with `wrangler deploy`. A type error stops the deploy. You can also start it by hand from the repo's **Actions** tab (**Run workflow**). It needs:
-
-- repository secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the **Edit Cloudflare Workers** template;
-- repository variable `CLOUDFLARE_ACCOUNT_ID`: the Webspenser account ID (already set).
+**Automatic deploys** are set up in the Cloudflare dashboard, not in this repo: connect the GitHub repository to the `glass-studio` Worker (Workers & Pages → glass-studio → Settings → Builds), with build command `npm run build` and deploy command `npx wrangler deploy`. Every push to `main` then builds and deploys. A type error stops the build.
 
 **Manual deploy** from your machine:
 
