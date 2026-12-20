@@ -12,10 +12,21 @@ import { MotionSettings, StudioState, VIDEO_FPS, VideoQuality, aspectRatio, clon
  * Mediabunny is loaded on demand so the image-only path does not pay for it.
  */
 
-/** Target bitrate in bits per second. */
+/**
+ * Encoder quality as an H.264 quantizer (0 to 51, lower is better). Every frame
+ * gets the same quality. A bitrate target does not: the encoder starts each file
+ * cautiously, so the grain fades in over the first two seconds and a looping clip
+ * visibly pulses at the seam.
+ */
+export const VIDEO_QUANTIZER: Record<VideoQuality, number> = { web: 18, high: 14 };
+
+/** Bitrate in bits per second, used where the browser's encoder has no quantizer mode. */
 export const VIDEO_BITRATE: Record<VideoQuality, number> = { web: 4_500_000, high: 16_000_000 };
 
-/** Grain multiplier for web quality. Film grain is expensive to compress; less of it keeps hero loops small. */
+/**
+ * Grain multiplier for web quality. Left at 1: at the web quantizer the five look
+ * presets measure 0.7 to 2.2 MB for an 8 s 1920 x 1080 loop, so the grain does not need thinning.
+ */
 export const WEB_GRAIN_SCALE = 1;
 
 /** Thrown when this browser, or this frame size, cannot be encoded. */
@@ -74,7 +85,12 @@ export async function exportVideo(
 
   const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
   // The encoder converts the sRGB canvas to BT.709 video and reports that colour space, which Mediabunny writes into the file.
-  const source = new mb.CanvasSource(canvas, { codec: 'avc', quality: new mb.Quality({ bitrate }) });
+  // One keyframe for the whole loop: a keyframe redraws the grain, which shows as a faint flicker mid-loop.
+  const source = new mb.CanvasSource(canvas, {
+    codec: 'avc',
+    quality: new mb.Quality({ quantizer: VIDEO_QUANTIZER[quality], bitrate }),
+    keyFrameInterval: state.motion.duration,
+  });
   output.addVideoTrack(source, { frameRate: VIDEO_FPS });
   await output.start();
 

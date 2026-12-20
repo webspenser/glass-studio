@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultState } from './state';
-import { WEB_GRAIN_SCALE, videoFrameCount, videoGrain, videoSize } from './video';
+import { VIDEO_BITRATE, VIDEO_QUANTIZER, WEB_GRAIN_SCALE, videoFrameCount, videoGrain, videoSize } from './video';
 
 function sized(width: number, w: number, h: number) {
   const s = defaultState();
@@ -29,6 +29,10 @@ describe('video helpers', () => {
   });
   it('high quality keeps grain', () => {
     expect(videoGrain(0.05, 'high')).toBe(0.05);
+  });
+  it('web quality compresses harder than high quality', () => {
+    expect(VIDEO_QUANTIZER.web).toBeGreaterThan(VIDEO_QUANTIZER.high);
+    expect(VIDEO_BITRATE.web).toBeLessThan(VIDEO_BITRATE.high);
   });
   it('web quality scales grain by WEB_GRAIN_SCALE', () => {
     expect(videoGrain(0.05, 'web')).toBeCloseTo(0.05 * WEB_GRAIN_SCALE);

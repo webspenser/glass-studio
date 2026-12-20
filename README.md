@@ -70,6 +70,25 @@ The app requires WebGL2, which every current desktop browser has. WebP export ne
 
 **Apply look** replaces the background, the shapes and the glass finish. It keeps the crop, the export settings and the slat width. Grounds, lights and scenes live in `src/looks.ts`; add an entry there and it appears in the panel.
 
+### Motion and video
+
+**Motion** (its own folder) makes the scene drift: the beam slides sideways, the orb wanders, bar rows slide in alternate directions, and the two glows of an ambient background move. The glass, the crop and the colours stay put. Tick **hold still** on a shape to keep that one fixed.
+
+- **amount** scales how far things travel (0 to 2). At 1 the peak speeds match the earlier Webspenser studio.
+- **loop length** is 4, 6, 8 or 12 seconds. Every movement completes whole cycles in that time, so the last frame leads straight back into the first.
+- **Play / Pause** runs the preview at preview quality. Pausing refines the frame. With the system set to reduce motion, the preview starts paused.
+- **New moment** jumps to a random point of a freshly shuffled loop. The paused moment is what **Export image** saves, so a still and a video of the same preset match.
+- **animate grain** gives every frame new grain. Off, the grain is fixed like dust on the glass.
+
+**Save video (MP4)** (Crop & export, shown while motion is on) renders the loop frame by frame at the export size and encodes H.264 at 30 frames per second. Odd sizes are rounded down to even. Transparent backgrounds are flattened onto the background colour.
+
+- **web** is for hero backgrounds. The five look presets at 1920 × 1080, 8 s, measured 0.7 to 2.2 MB. Compression softens the grain to about three quarters of the still's.
+- **high** is for uploads that a platform will re-encode. The banner preset measured 4.3 MB, with the grain within a tenth of the still's.
+
+Rendering an 8 s loop at 1920 × 1080 with 2× supersampling took 17 to 20 seconds on an Apple-silicon Mac in Chrome. Colour matches the still to within 1 level in 255 on flat areas. The video uses one keyframe per loop, so it loops cleanly but scrubs slowly in an editor.
+
+Video needs a browser with a built-in H.264 encoder (WebCodecs): current Chrome, Edge or Safari. Where there is none, or the size is too large for the encoder, Save video says so before rendering anything. The encoder library (Mediabunny) loads only when you save a video. Tuning lives in `src/motion.ts` (`AMPLITUDE`) and `src/video.ts` (`VIDEO_QUANTIZER`).
+
 Units are scene units, which equal CSS pixels at 100% zoom. Every size (slat width, blur, glow, grain) is stored in scene units. Export maps the crop rectangle onto the output pixels, so a 1080 export and a 4K export of the same crop look identical. The 4K one simply has more detail.
 
 ### Quality modes
@@ -153,6 +172,8 @@ src/looks.ts             quick looks: grounds, light pairs, scenes, studio glass
 src/presets.ts           starter presets, localStorage, JSON import/export, randomize
 src/brandTokens.ts       brand hex values
 src/export.ts            output size, file naming, encode + download
+src/motion.ts            looping motion model: state + moment of the loop -> frame to draw
+src/video.ts             MP4 export: frame-by-frame render, H.264 encode
 src/hdr.ts               Radiance .hdr loader
 src/ui/panel.ts          Tweakpane controls
 src/renderer/Renderer.ts passes, uniforms, tiled export

@@ -400,7 +400,7 @@ export class Panel {
     });
     f.addButton({ title: 'New moment' }).on('click', () => app.newMoment());
     f.addBinding(m, 'animateGrain', { label: 'animate grain' });
-    f.addBinding(m, 'videoQuality', { label: 'video quality', options: { 'web (smaller, lighter grain)': 'web', 'high (grain as in the still)': 'high' } });
+    f.addBinding(m, 'videoQuality', { label: 'video quality', options: { 'web (smaller file)': 'web', 'high (closest to the still)': 'high' } });
   }
 
   private loadHDR(): void {
