@@ -412,6 +412,7 @@ export class App {
         c.x = drag.mode.includes('w') ? ax - w : ax;
         c.y = drag.mode.includes('n') ? ay - h : ay;
       }
+      this.invalidate(true); // backgrounds and looks are placed relative to the crop
       this.onExternalChange?.();
       this.updateOverlay();
     });

@@ -52,6 +52,11 @@ export function videoGrain(grain: number, quality: VideoQuality): number {
   return quality === 'web' ? grain * WEB_GRAIN_SCALE : grain;
 }
 
+/** Whether the encoder settings the browser accepted hold quality constant (see VIDEO_QUANTIZER). */
+export function isConstantQuality(config: { bitrateMode?: string } | undefined): boolean {
+  return config?.bitrateMode === 'quantizer';
+}
+
 export async function canEncodeVideo(w: number, h: number, bitrate: number): Promise<boolean> {
   if (typeof VideoEncoder === 'undefined') return false;
   try {
@@ -66,7 +71,7 @@ export async function exportVideo(
   renderer: Renderer,
   state: StudioState,
   opts: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {},
-): Promise<{ blob: Blob; name: string; w: number; h: number; frames: number }> {
+): Promise<{ blob: Blob; name: string; w: number; h: number; frames: number; constantQuality: boolean }> {
   const { w, h } = videoSize(state);
   const quality = state.motion.videoQuality;
   const bitrate = VIDEO_BITRATE[quality];
@@ -78,6 +83,7 @@ export async function exportVideo(
   }
 
   const mb = await import('mediabunny');
+  let constantQuality = false;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -90,6 +96,8 @@ export async function exportVideo(
     codec: 'avc',
     quality: new mb.Quality({ quantizer: VIDEO_QUANTIZER[quality], bitrate }),
     keyFrameInterval: state.motion.duration,
+    // Where the encoder has no quantizer mode the library falls back to the bitrate; the caller is told.
+    onEncoderConfig: (config) => (constantQuality = isConstantQuality(config)),
   });
   output.addVideoTrack(source, { frameRate: VIDEO_FPS });
   await output.start();
@@ -121,5 +129,5 @@ export async function exportVideo(
 
   const buffer = (output.target as InstanceType<typeof mb.BufferTarget>).buffer;
   if (!buffer) throw new Error('The encoder produced no video data.');
-  return { blob: new Blob([buffer], { type: 'video/mp4' }), name: buildFileName(state, 'mp4'), w, h, frames };
+  return { blob: new Blob([buffer], { type: 'video/mp4' }), name: buildFileName(state, 'mp4'), w, h, frames, constantQuality };
 }

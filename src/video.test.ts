@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultState } from './state';
-import { VIDEO_BITRATE, VIDEO_QUANTIZER, WEB_GRAIN_SCALE, videoFrameCount, videoGrain, videoSize } from './video';
+import { VIDEO_BITRATE, VIDEO_QUANTIZER, WEB_GRAIN_SCALE, isConstantQuality, videoFrameCount, videoGrain, videoSize } from './video';
 
 function sized(width: number, w: number, h: number) {
   const s = defaultState();
@@ -36,5 +36,11 @@ describe('video helpers', () => {
   });
   it('web quality scales grain by WEB_GRAIN_SCALE', () => {
     expect(videoGrain(0.05, 'web')).toBeCloseTo(0.05 * WEB_GRAIN_SCALE);
+  });
+  it('recognises whether the encoder accepted constant quality', () => {
+    expect(isConstantQuality({ bitrateMode: 'quantizer' })).toBe(true);
+    expect(isConstantQuality({ bitrateMode: 'variable' })).toBe(false);
+    expect(isConstantQuality({})).toBe(false);
+    expect(isConstantQuality(undefined)).toBe(false);
   });
 });

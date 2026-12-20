@@ -7,6 +7,7 @@ import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPrese
 import { SIZE_PRESETS, buildFileName, downloadBlob, exportImage, outputSize } from '../export';
 import { parseHDR } from '../hdr';
 import { exportVideo, videoSize } from '../video';
+import { createGate } from './gate';
 import { MAX_SHAPES } from '../renderer/Renderer';
 
 /**
@@ -21,6 +22,7 @@ export class Panel {
   private starters = starterPresets();
   private ui = { preset: '' };
   private readouts = new Set<unknown>();
+  private exportGate = createGate(); // one export at a time, image or video
   private look: Look = { ground: 'cove', scene: 'beam', light: 'lumen' };
 
   constructor(private app: App, private container: HTMLElement) {
@@ -105,7 +107,8 @@ export class Panel {
     if (!(this.ui.preset in options)) options[this.ui.preset || '(current)'] = this.ui.preset;
     f.addBinding(this.ui, 'preset', { label: 'load', options }).on('change', (ev) => {
       const p = this.allPresets().find((x) => x.name === ev.value);
-      if (p) this.load(cloneState(p));
+      // Loading rebuilds the panel, so wait until this change has been delivered (see rebuild()).
+      if (p) queueMicrotask(() => this.load(cloneState(p)));
     });
     f.addBinding(app.state, 'name', { label: 'name' });
     f.addButton({ title: 'Save preset (localStorage)' }).on('click', () => {
@@ -500,8 +503,8 @@ export class Panel {
     f.addBinding(e, 'supersample', { label: 'supersample', options: { '1× (fast)': 1, '2×': 2, '3×': 3, '4× (best)': 4 } });
     f.addBinding(e, 'filePattern', { label: 'file pattern' });
     this.readouts.add(f.addBinding(info, 'file', { readonly: true, label: 'file name' }));
-    f.addButton({ title: '⬇  Export image' }).on('click', () => this.doExport());
-    if (st.motion.enabled) f.addButton({ title: '⬇  Save video (MP4)' }).on('click', () => this.doExportVideo());
+    f.addButton({ title: '⬇  Export image' }).on('click', () => this.exportGate(() => this.doExport()));
+    if (st.motion.enabled) f.addButton({ title: '⬇  Save video (MP4)' }).on('click', () => this.exportGate(() => this.doExportVideo()));
   }
 
   private async doExport(): Promise<void> {
@@ -549,6 +552,9 @@ export class Panel {
         },
       });
       downloadBlob(res.blob, res.name);
+      if (!res.constantQuality) {
+        showError('Video saved. This browser could not hold a constant quality, so the grain may fade in at the start of each loop. Chrome gives the cleanest loop.');
+      }
     } catch (err) {
       // Cancelling is the user's choice, not a failure.
       if (!(err instanceof DOMException && err.name === 'AbortError')) {

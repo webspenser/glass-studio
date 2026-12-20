@@ -87,7 +87,7 @@ The app requires WebGL2, which every current desktop browser has. WebP export ne
 
 Rendering an 8 s loop at 1920 × 1080 with 2× supersampling took 17 to 20 seconds on an Apple-silicon Mac in Chrome. Colour matches the still to within 1 level in 255 on flat areas. The video uses one keyframe per loop, so it loops cleanly but scrubs slowly in an editor.
 
-Video needs a browser with a built-in H.264 encoder (WebCodecs): current Chrome, Edge or Safari. Where there is none, or the size is too large for the encoder, Save video says so before rendering anything. The encoder library (Mediabunny) loads only when you save a video. Tuning lives in `src/motion.ts` (`AMPLITUDE`) and `src/video.ts` (`VIDEO_QUANTIZER`).
+Video needs a browser with a built-in H.264 encoder (WebCodecs): current Chrome, Edge or Safari. Where there is none, or the size is too large for the encoder, Save video says so before rendering anything. All figures here were measured in Chrome. A browser whose encoder cannot hold a constant quality still saves the video, then says the grain may fade in at the start of each loop. The encoder library (Mediabunny) loads only when you save a video. Tuning lives in `src/motion.ts` (`AMPLITUDE`) and `src/video.ts` (`VIDEO_QUANTIZER`).
 
 Units are scene units, which equal CSS pixels at 100% zoom. Every size (slat width, blur, glow, grain) is stored in scene units. Export maps the crop rectangle onto the output pixels, so a 1080 export and a 4K export of the same crop look identical. The 4K one simply has more detail.
 
