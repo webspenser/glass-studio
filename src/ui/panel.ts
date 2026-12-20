@@ -6,6 +6,7 @@ import { GROUNDS, LIGHTS, SCENES, STUDIO_FLUTE_SHARE, Look, applyLook } from '..
 import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPresets, starterPresets } from '../presets';
 import { SIZE_PRESETS, buildFileName, downloadBlob, exportImage, outputSize } from '../export';
 import { parseHDR } from '../hdr';
+import { exportVideo, videoSize } from '../video';
 import { MAX_SHAPES } from '../renderer/Renderer';
 
 /**
@@ -500,6 +501,7 @@ export class Panel {
     f.addBinding(e, 'filePattern', { label: 'file pattern' });
     this.readouts.add(f.addBinding(info, 'file', { readonly: true, label: 'file name' }));
     f.addButton({ title: '⬇  Export image' }).on('click', () => this.doExport());
+    if (st.motion.enabled) f.addButton({ title: '⬇  Save video (MP4)' }).on('click', () => this.doExportVideo());
   }
 
   private async doExport(): Promise<void> {
@@ -519,6 +521,45 @@ export class Panel {
     } finally {
       busy.hidden = true;
       this.app.invalidate(); // export reused GPU targets; redraw the view
+    }
+  }
+
+  private async doExportVideo(): Promise<void> {
+    const app = this.app;
+    const busy = document.getElementById('busy')!;
+    const bar = busy.querySelector('.bar i') as HTMLElement;
+    const text = busy.querySelector('.busy-text') as HTMLElement;
+    const cancel = busy.querySelector('.busy-cancel') as HTMLButtonElement;
+    const abort = new AbortController();
+    const wasPlaying = app.playing;
+    app.setPlaying(false); // the preview and the export share one renderer
+    const { w, h } = videoSize(app.state);
+    text.textContent = `Preparing ${w} × ${h} video…`;
+    bar.style.width = '0%';
+    cancel.hidden = false;
+    cancel.onclick = () => abort.abort();
+    busy.hidden = false;
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    try {
+      const res = await exportVideo(app.renderer, app.state, {
+        signal: abort.signal,
+        onProgress: (done, total) => {
+          text.textContent = `Rendering video: frame ${done} of ${total}`;
+          bar.style.width = `${Math.round((done / total) * 100)}%`;
+        },
+      });
+      downloadBlob(res.blob, res.name);
+    } catch (err) {
+      // Cancelling is the user's choice, not a failure.
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      cancel.hidden = true;
+      cancel.onclick = null;
+      busy.hidden = true;
+      app.invalidate(); // export reused GPU targets; redraw the view
+      app.setPlaying(wasPlaying);
     }
   }
 }

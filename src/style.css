@@ -56,6 +56,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; fon
 #busy { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(5,8,14,.4); }
 #busy[hidden] { display: none; }
 .busy-box { background: #12161f; color: #fff; padding: 18px 22px; border-radius: 10px; min-width: 260px; font: 500 13px var(--ui-font); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.busy-cancel { margin-top: 12px; width: 100%; padding: 6px 10px; border: 0; border-radius: 4px; background: rgba(255,255,255,.12); color: #fff; font: inherit; cursor: pointer; }
+.busy-cancel:hover { background: rgba(255,255,255,.2); }
+.busy-cancel[hidden] { display: none; }
 .bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); margin-top: 12px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: #f4c542; transition: width .1s; }
 

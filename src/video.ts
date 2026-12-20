@@ -1,0 +1,109 @@
+import type { Renderer } from './renderer/Renderer';
+import { buildFileName, outputSize } from './export';
+import { resolveFrame } from './motion';
+import { MotionSettings, StudioState, VIDEO_FPS, VideoQuality, aspectRatio, cloneState } from './state';
+
+/**
+ * Video export: the loop is rendered frame by frame with the still-export
+ * renderer and encoded to H.264 in an MP4 by the browser's own encoder
+ * (WebCodecs, through Mediabunny). Nothing is captured in real time, so the
+ * file has exactly `duration * 30` frames however slow the machine is.
+ *
+ * Mediabunny is loaded on demand so the image-only path does not pay for it.
+ */
+
+/** Target bitrate in bits per second. */
+export const VIDEO_BITRATE: Record<VideoQuality, number> = { web: 4_500_000, high: 16_000_000 };
+
+/** Grain multiplier for web quality. Film grain is expensive to compress; less of it keeps hero loops small. */
+export const WEB_GRAIN_SCALE = 1;
+
+/** Thrown when this browser, or this frame size, cannot be encoded. */
+export class VideoUnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'VideoUnsupportedError';
+  }
+}
+
+/** H.264 needs even dimensions: the output size, rounded down to even. */
+export function videoSize(state: StudioState): { w: number; h: number } {
+  const { w, h } = outputSize(state);
+  const even = (n: number) => Math.max(16, n - (n % 2));
+  return { w: even(w), h: even(h) };
+}
+
+export function videoFrameCount(m: MotionSettings): number {
+  return Math.round(m.duration * VIDEO_FPS);
+}
+
+export function videoGrain(grain: number, quality: VideoQuality): number {
+  return quality === 'web' ? grain * WEB_GRAIN_SCALE : grain;
+}
+
+export async function canEncodeVideo(w: number, h: number, bitrate: number): Promise<boolean> {
+  if (typeof VideoEncoder === 'undefined') return false;
+  try {
+    const mb = await import('mediabunny');
+    return await mb.canEncodeVideo('avc', { width: w, height: h, quality: new mb.Quality({ bitrate }) });
+  } catch {
+    return false;
+  }
+}
+
+export async function exportVideo(
+  renderer: Renderer,
+  state: StudioState,
+  opts: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {},
+): Promise<{ blob: Blob; name: string; w: number; h: number; frames: number }> {
+  const { w, h } = videoSize(state);
+  const quality = state.motion.videoQuality;
+  const bitrate = VIDEO_BITRATE[quality];
+  // Checked before anything is rendered, so an unsupported browser fails at once.
+  if (!(await canEncodeVideo(w, h, bitrate))) {
+    throw new VideoUnsupportedError(
+      `This browser cannot encode H.264 video at ${w} × ${h}. Try a smaller output width, or use a current Chrome, Edge or Safari.`,
+    );
+  }
+
+  const mb = await import('mediabunny');
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { colorSpace: 'srgb' } as CanvasRenderingContext2DSettings)!;
+
+  const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
+  // The encoder converts the sRGB canvas to BT.709 video and reports that colour space, which Mediabunny writes into the file.
+  const source = new mb.CanvasSource(canvas, { codec: 'avc', quality: new mb.Quality({ bitrate }) });
+  output.addVideoTrack(source, { frameRate: VIDEO_FPS });
+  await output.start();
+
+  const clone = cloneState(state);
+  clone.post.grain = videoGrain(clone.post.grain, quality);
+  const frames = videoFrameCount(clone.motion);
+  // The even size can be a pixel off the crop's ratio: fit the rectangle to the video so nothing is stretched.
+  const crop = clone.crop;
+  const exactH = crop.w / aspectRatio(crop);
+  const rectH = (crop.w * h) / w;
+  const rect = { x: crop.x, y: crop.y + (exactH - rectH) / 2, w: crop.w, h: rectH };
+
+  try {
+    for (let i = 0; i < frames; i++) {
+      if (opts.signal?.aborted) throw new DOMException('Video export cancelled', 'AbortError');
+      const drawn = resolveFrame(clone, clone.motion.phase + i / frames, i);
+      // Mode 2 flattens onto the background colour: H.264 has no alpha.
+      const pixels = await renderer.renderExport(drawn.state, rect, w, h, clone.export.supersample, 2, undefined, drawn.extras);
+      ctx.putImageData(new ImageData(pixels, w, h), 0, 0);
+      await source.add(i / VIDEO_FPS, 1 / VIDEO_FPS);
+      opts.onProgress?.(i + 1, frames);
+    }
+    await output.finalize();
+  } catch (err) {
+    if (output.state !== 'finalized' && output.state !== 'canceled') await output.cancel().catch(() => {});
+    throw err;
+  }
+
+  const buffer = (output.target as InstanceType<typeof mb.BufferTarget>).buffer;
+  if (!buffer) throw new Error('The encoder produced no video data.');
+  return { blob: new Blob([buffer], { type: 'video/mp4' }), name: buildFileName(state, 'mp4'), w, h, frames };
+}

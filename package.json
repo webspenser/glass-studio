@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "mediabunny": "^1.66.8",
     "tweakpane": "^4.0.5"
   },
   "devDependencies": {
