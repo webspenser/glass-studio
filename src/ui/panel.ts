@@ -4,6 +4,7 @@ import { showError } from '../app';
 import { ASPECTS, FORMATS, LOOP_DURATIONS, ShapeType, StudioState, cloneState, makeShape, newId } from '../state';
 import { GROUNDS, LIGHTS, SCENES, STUDIO_FLUTE_SHARE, Look, applyLook } from '../looks';
 import { applyFormat } from '../format';
+import { designLink } from '../link';
 import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPresets, starterPresets } from '../presets';
 import { SIZE_PRESETS, buildFileName, downloadBlob, exportImage, outputSize } from '../export';
 import { parseHDR } from '../hdr';
@@ -137,6 +138,16 @@ export class Panel {
       this.build();
     });
     f.addButton({ title: 'Export current as JSON' }).on('click', () => downloadJSON(app.snapshot(), `${app.state.name || 'preset'}.json`));
+    f.addButton({ title: 'Copy link' }).on('click', async () => {
+      // The link carries the whole design; opening it on this site shows the same design.
+      const link = await designLink(app.snapshot(), location.origin + location.pathname);
+      try {
+        await navigator.clipboard.writeText(link);
+        showError('Link copied.');
+      } catch {
+        showError('Could not copy. Here is the link:\n' + link);
+      }
+    });
     f.addButton({ title: 'Export all saved as JSON' }).on('click', () => downloadJSON(this.userPresets, 'glass-presets.json'));
     f.addButton({ title: 'Import JSON…' }).on('click', async () => {
       try {
@@ -154,6 +165,11 @@ export class Panel {
       }
     });
     f.addButton({ title: '🎲 Randomize' }).on('click', () => this.load(randomize(app.state), false));
+  }
+
+  /** Show a design that came from outside the panel (a link, or the design a link replaced). */
+  loadDesign(s: StudioState): void {
+    this.load(s);
   }
 
   private load(s: StudioState, refit = true): void {

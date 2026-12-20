@@ -65,3 +65,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; fon
 #error { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); z-index: 60; max-width: 560px;
   background: #3b0d12; color: #ffd9dc; padding: 12px 16px; border-radius: 8px; font: 500 13px/1.45 var(--ui-font); white-space: pre-wrap; }
 #error[hidden] { display: none; }
+
+/* A message with one action, shown until it is used or replaced (a design opened from a link). */
+#notice { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 55; max-width: 560px; display: flex; gap: 12px; align-items: center;
+  background: #0d2a57; color: #e8eef6; padding: 10px 14px; border-radius: 8px; font: 500 13px/1.45 var(--ui-font); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+#notice[hidden] { display: none; }
+#notice button { font: inherit; color: #051b3e; background: #f4c542; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+#notice button[hidden] { display: none; }
