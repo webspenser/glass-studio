@@ -52,6 +52,12 @@ export class Program {
     return this;
   }
 
+  f1v(name: string, data: Float32Array): this {
+    const l = this.loc(name);
+    if (l !== null) this.gl.uniform1fv(l, data);
+    return this;
+  }
+
   tex(name: string, unit: number, tex: WebGLTexture): this {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);

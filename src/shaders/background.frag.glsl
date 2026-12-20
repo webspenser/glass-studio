@@ -25,6 +25,8 @@ uniform vec4 uShapeC[MAX_SHAPES]; // sRGB rgb, opacity
 uniform vec4 uShapeD[MAX_SHAPES]; // glow, glowRadius, gradientAngle(rad) or core size, fill (0 solid, 1 linear, 2 core)
 uniform vec4 uShapeE[MAX_SHAPES]; // sRGB rgb of the second gradient colour, rows: gap fraction
 uniform vec4 uShapeF[MAX_SHAPES]; // rows only: row count, segment length, stagger, row fill
+uniform float uRowSlide[MAX_SHAPES]; // rows only, motion: sideways slide in scene units
+uniform vec4 uGlowOffset;         // ambient only, motion: offsets of the two glows, crop heights
 
 uniform int uGlassOn;
 uniform vec3 uLightDir;       // unit vector toward the key light (scene space, z toward viewer)
@@ -46,13 +48,14 @@ float sdRoundBox(vec2 p, vec2 halfSize, float r) {
 }
 
 // A block of rows of bars. Each row is shifted against the one above.
-float sdRows(vec2 lp, vec2 halfSize, float corner, vec4 f, float gap) {
+float sdRows(vec2 lp, vec2 halfSize, float corner, vec4 f, float gap, float slide) {
   float rows = max(f.x, 1.0);
   float rowH = 2.0 * halfSize.y / rows;
   float ri = clamp(floor((lp.y + halfSize.y) / rowH), 0.0, rows - 1.0);
   float ly = lp.y + halfSize.y - (ri + 0.5) * rowH;
   float seg = max(f.y, 1.0);
-  float xs = lp.x / seg + ri * f.z;
+  // Motion slides alternate rows in opposite directions.
+  float xs = (lp.x + slide * (mod(ri, 2.0) * 2.0 - 1.0)) / seg + ri * f.z;
   float lx = (xs - floor(xs) - 0.5) * seg;
   vec2 hs = vec2(0.5 * seg * (1.0 - gap), 0.5 * rowH * f.w);
   float d = sdRoundBox(vec2(lx, ly), hs, corner);
@@ -65,7 +68,7 @@ float shapeSDF(int i, vec2 p) {
   vec2 lp = rot2(-a.z) * (p - a.xy);
   int type = int(a.w + 0.5);
   if (type == 0) return sdCircle(lp, b.x);
-  if (type == 2) return sdRows(lp, b.xy, b.z, uShapeF[i], uShapeE[i].w);
+  if (type == 2) return sdRows(lp, b.xy, b.z, uShapeF[i], uShapeE[i].w, uRowSlide[i]);
   return sdRoundBox(lp, b.xy, b.z);
 }
 
@@ -77,8 +80,8 @@ vec3 backgroundColor(vec2 p) {
     // right. Positions and sizes are in crop heights, so it frames any ratio.
     vec2 q = (p - uCrop.xy) / max(uCrop.w, 1e-3);
     float asp = uCrop.z / max(uCrop.w, 1e-3);
-    vec2 d1 = q - vec2(asp * 0.28, 0.32);
-    vec2 d2 = q - vec2(asp * 0.78, 0.72);
+    vec2 d1 = q - vec2(asp * 0.28, 0.32) - uGlowOffset.xy;
+    vec2 d2 = q - vec2(asp * 0.78, 0.72) - uGlowOffset.zw;
     vec3 col = mix(uBgColor.rgb, uBgColor2, 0.85 * exp(-dot(d1, d1) * 4.0));
     col = mix(col, uBgColor3, 0.75 * exp(-dot(d2, d2) * 3.0));
     return col;

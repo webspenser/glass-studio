@@ -1,5 +1,6 @@
 import { Program, Target, bindTarget, createTarget, destroyTarget, hexToLinear, hexToRgb } from './gl';
 import type { StudioState } from '../state';
+import { NO_EXTRAS, RenderExtras } from '../motion';
 
 import commonSrc from '../shaders/common.glsl?raw';
 import slatsSrc from '../shaders/slats.glsl?raw';
@@ -51,6 +52,7 @@ export class Renderer {
   private shapeD = new Float32Array(MAX_SHAPES * 4);
   private shapeE = new Float32Array(MAX_SHAPES * 4);
   private shapeF = new Float32Array(MAX_SHAPES * 4);
+  private rowSlide = new Float32Array(MAX_SHAPES);
   readonly maxTex: number;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -83,8 +85,8 @@ export class Renderer {
   // ------------------------------------------------------------------ public
 
   /** Draw the visible viewport to the canvas. */
-  renderToCanvas(state: StudioState, region: Region, quality: Quality): void {
-    this.renderRegion(state, region, quality, 1, null, 0);
+  renderToCanvas(state: StudioState, region: Region, quality: Quality, extras: RenderExtras = NO_EXTRAS): void {
+    this.renderRegion(state, region, quality, 1, null, 0, extras);
   }
 
   /**
@@ -100,6 +102,7 @@ export class Renderer {
     ss: number,
     mode: OutputMode,
     onProgress?: (f: number) => void,
+    extras: RenderExtras = NO_EXTRAS,
   ): Promise<Uint8ClampedArray<ArrayBuffer>> {
     const gl = this.gl;
     ss = Math.max(1, Math.min(4, Math.round(ss)));
@@ -119,7 +122,7 @@ export class Renderer {
           const tw = Math.min(tile, outW - x0);
           const th = Math.min(tile, outH - y0);
           const region: Region = { originX: rect.x + x0 * scale, originY: rect.y + y0 * scale, scale, w: tw, h: th };
-          this.renderRegion(state, region, 'export', ss, target, mode);
+          this.renderRegion(state, region, 'export', ss, target, mode, extras);
           gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
           gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
           // readPixels is bottom-up; flip into the top-down output buffer.
@@ -191,6 +194,7 @@ export class Renderer {
     ss: number,
     dest: Target | null,
     mode: OutputMode,
+    extras: RenderExtras,
   ): void {
     const gl = this.gl;
     this.ensureEnv();
@@ -230,6 +234,9 @@ export class Renderer {
     this.uploadShapes(state);
     bg.i('uShapeCount', Math.min(state.shapes.length, MAX_SHAPES));
     bg.v4('uShapeA', this.shapeA).v4('uShapeB', this.shapeB).v4('uShapeC', this.shapeC).v4('uShapeD', this.shapeD).v4('uShapeE', this.shapeE).v4('uShapeF', this.shapeF);
+    this.rowSlide.fill(0);
+    for (let i = 0; i < Math.min(extras.rowSlides.length, MAX_SHAPES); i++) this.rowSlide[i] = extras.rowSlides[i];
+    bg.f1v('uRowSlide', this.rowSlide).f('uGlowOffset', ...extras.glowOffsets);
     this.setSlatUniforms(bg, state);
     const lightDir = this.lightDir(state);
     bg.i('uGlassOn', g.enabled ? 1 : 0)
@@ -286,7 +293,11 @@ export class Renderer {
     else bindTarget(gl, null, r.w, r.h);
     if (dest) gl.viewport(0, 0, r.w, r.h);
     const fp = this.finalProg.use();
-    fp.f('uRes', r.w, r.h).f('uOrigin', r.originX, r.originY).f('uScale', r.scale);
+    // The resolve pass uses its scene origin only to place the grain, so a
+    // grain seed is applied by shifting that origin. Changing the shader
+    // instead makes the compiler round differently and alters the stills.
+    const grainShift = extras.grainSeed * state.post.grainSize;
+    fp.f('uRes', r.w, r.h).f('uOrigin', r.originX + grainShift * 37, r.originY + grainShift * 91).f('uScale', r.scale);
     fp.tex('uSrc', 0, this.hdrT.tex)
       .i('uSS', ss)
       .f('uExposure', state.post.exposure)
