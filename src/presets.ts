@@ -1,5 +1,6 @@
 import { BRAND } from './brandTokens';
-import { StudioState, defaultState, makeShape, normalizeState, cloneState } from './state';
+import { FORMATS, StudioState, defaultState, makeShape, normalizeState, cloneState } from './state';
+import { GROUNDS, LIGHTS, Look, STUDIO_FLUTE_SHARE, applyLook, studioGlass } from './looks';
 
 /**
  * Starter presets shipped with the app. To add one, copy a block below, change
@@ -63,27 +64,45 @@ export function starterPresets(): StudioState[] {
   bars.crop.x = -440;
   bars.crop.y = -330;
 
-  // Tuned to match a reference banner: a soft Lumen bar seen through strong
-  // convex reeds. The glass sits far from the background (distance 220), so
-  // each reed shows the bar inverted and squeezed into a steep streak.
+  // Tuned to match a reference banner from the earlier studio: a soft Lumen
+  // beam seen through strong convex reeds. The glass sits far from the
+  // background, so each reed shows the beam inverted and squeezed into a steep
+  // streak; the highlight stripe redraws the beam's true diagonal on top.
   const diagonal = defaultState();
   diagonal.name = 'Deep Cove + Lumen diagonal banner';
-  Object.assign(diagonal.background, { type: 'radial', color: '#0c2349', color2: '#030a17', cx: 0.36, cy: 0.35, radius: 0.75 });
+  const cove = GROUNDS.cove;
+  Object.assign(diagonal.background, { type: 'ambient', color: cove.bg, color2: cove.mid, color3: cove.base });
   diagonal.shapes = [
-    makeShape({ type: 'bar', fill: 'core', color: BRAND.lumen, color2: BRAND.white, opacity: 0.82, x: -15, y: 0, width: 2400, height: 150, roundness: 1, rotation: -56, blur: 45, glow: 0 }),
+    makeShape({ type: 'bar', fill: 'core', color: BRAND.lumen, color2: BRAND.lumenSoft, coreSize: 0.2, opacity: 0.82, x: 40, y: 0, width: 2400, height: 160, roundness: 1, rotation: -55, blur: 85, glow: 0 }),
   ];
-  Object.assign(diagonal.glass, {
-    slatWidth: 57.6, gap: 0, profile: 'convex', curvature: 0.95, profileShape: 2.8, ior: 1.5, dispersion: 0.01, roughness: 0.03,
-    tint: '#dfeaff', tintStrength: 0.1, thickness: 14, distance: 220, bevel: 0.05, bevelHighlight: 0.05,
-    innerShadow: 0.5, reflection: 0.45, specular: 0.8, shading: 1,
-  });
+  Object.assign(diagonal.glass, { slatWidth: 57.6, gap: 0 }, studioGlass(57.6, false, LIGHTS.lumen));
   // envRotation puts the key strip light on the right shoulder of each reed.
   Object.assign(diagonal.lighting, { lightAngle: -160, lightElevation: 50, caustics: 0.1, shadow: 0.3, envRotation: -86 });
-  Object.assign(diagonal.post, { grain: 0.03, grainSize: 1 });
+  Object.assign(diagonal.post, { grain: 0.05, grainSize: 1 });
   Object.assign(diagonal.crop, { aspect: 'custom', customW: 193, customH: 75, x: -965, y: -375, w: 1930, h: 750 });
   diagonal.export.width = 1930;
 
-  return [deepCove, eucalyptus, bars, diagonal];
+  // Looks from the earlier studio: one per ground and per light colour.
+  const paperBeam = lookPreset('Sandrift paper + Eucalyptus beam', 'hero', 1440, { ground: 'paper', scene: 'beam', light: 'eucalyptus' });
+  const whiteOrb = lookPreset('White + Sandrift orb', 'post', 900, { ground: 'white', scene: 'orb', light: 'sandrift' });
+  const eucBars = lookPreset('Eucalyptus night + Cool white bars', 'og', 1200, { ground: 'euc', scene: 'bars', light: 'coolWhite' });
+  const coveOrb = lookPreset('Deep Cove + Lumen orb', 'post', 900, { ground: 'cove', scene: 'orb', light: 'lumen' });
+
+  return [deepCove, eucalyptus, bars, diagonal, coveOrb, paperBeam, whiteOrb, eucBars];
+}
+
+/** A starter built from a look, framed for a named output format. `cropW` is the crop width in scene units. */
+function lookPreset(name: string, formatId: string, cropW: number, look: Look): StudioState {
+  const s = defaultState();
+  s.name = name;
+  const f = FORMATS.find((x) => x.id === formatId)!;
+  const cropH = (cropW * f.h) / f.w;
+  Object.assign(s.crop, { aspect: 'custom', customW: f.w, customH: f.h, x: -cropW / 2, y: -cropH / 2, w: cropW, h: cropH, target: f.id });
+  s.export.width = f.w;
+  s.glass.slatWidth = Math.round(cropW * STUDIO_FLUTE_SHARE * 10) / 10;
+  s.glass.gap = 0;
+  applyLook(s, look);
+  return s;
 }
 
 const STORAGE_KEY = 'fluted-glass-studio.presets.v1';

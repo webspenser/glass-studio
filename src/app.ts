@@ -1,5 +1,5 @@
 import { Renderer, Quality, Region } from './renderer/Renderer';
-import { Shape, StudioState, aspectRatio, cloneState } from './state';
+import { FORMATS, Shape, StudioState, aspectRatio, cloneState } from './state';
 import { saveLastSession } from './presets';
 import { outputSize } from './export';
 
@@ -391,7 +391,8 @@ export class App {
     this.cropEl.classList.toggle('hidden', !c.visible);
     Object.assign(this.cropEl.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
     const { w, h } = outputSize(this.state);
-    const label = `${c.aspect === 'custom' ? `${c.customW}:${c.customH}` : c.aspect}  ·  ${w} × ${h}`;
+    const named = FORMATS.find((f) => f.id === c.target)?.label;
+    const label = `${named ?? (c.aspect === 'custom' ? `${c.customW}:${c.customH}` : c.aspect)}  ·  ${w} × ${h}`;
     if (this.cropLabel.textContent !== label) this.cropLabel.textContent = label;
 
     const s = this.selected;

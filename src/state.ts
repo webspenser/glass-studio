@@ -7,7 +7,7 @@
  * every size scales with the crop and the image looks identical at any resolution.
  */
 
-export type ShapeType = 'circle' | 'bar';
+export type ShapeType = 'circle' | 'bar' | 'rows';
 
 export interface Shape {
   id: string;
@@ -16,9 +16,9 @@ export interface Shape {
   opacity: number; // 0..1
   x: number;
   y: number;
-  /** circle: diameter. bar: length (long side). */
+  /** circle: diameter. bar: length (long side). rows: width of the whole block. */
   width: number;
-  /** bar: thickness (short side). Ignored for circles. */
+  /** bar: thickness (short side). rows: height of the whole block. Ignored for circles. */
   height: number;
   /** bar only: 0 = square ends, 1 = fully rounded (capsule). */
   roundness: number;
@@ -34,11 +34,23 @@ export interface Shape {
   color2: string;
   /** linear gradient direction in the shape's own frame, degrees. */
   gradientAngle: number;
+  /** core fill: half-width of the hot core, as a fraction of the shape's half-thickness (0..1). */
+  coreSize: number;
+  /** rows only: number of rows in the block. */
+  rows: number;
+  /** rows only: length of one bar plus its gap, scene units. */
+  segment: number;
+  /** rows only: how far each row is shifted against the one above, in segments (0..1). */
+  stagger: number;
+  /** rows only: bar thickness as a fraction of the row height (0..1). */
+  rowFill: number;
+  /** rows only: gap between bars in a row, as a fraction of the segment (0..1). */
+  segmentGap: number;
 }
 
 export type ShapeFill = 'solid' | 'linear' | 'core';
 
-export type BackgroundType = 'solid' | 'linear' | 'radial';
+export type BackgroundType = 'solid' | 'linear' | 'radial' | 'ambient';
 
 /**
  * Background fill. Gradient geometry is relative to the crop rectangle
@@ -47,7 +59,8 @@ export type BackgroundType = 'solid' | 'linear' | 'radial';
 export interface Background {
   type: BackgroundType;
   color: string; // solid colour / gradient start (radial: centre)
-  color2: string; // gradient end (radial: edge)
+  color2: string; // gradient end (radial: edge; ambient: upper-left glow)
+  color3: string; // ambient only: lower-right glow
   angle: number; // linear: direction in degrees (0 = left -> right)
   cx: number; // radial centre, fraction of crop width
   cy: number; // radial centre, fraction of crop height
@@ -89,6 +102,18 @@ export interface GlassSettings {
   specular: number;
   /** artistic light/dark shading across each reed (0 = physically neutral). */
   shading: number;
+  /**
+   * Highlight stripe: a thin bright line at a fixed place on every reed. Its
+   * brightness follows the scene directly behind it (not the refracted image),
+   * so it traces the true outline of bright shapes across the reeds.
+   */
+  highlight: number; // strength 0..2
+  highlightPos: number; // -0.5..0.5 across the reed (0 = centre)
+  highlightWidth: number; // fraction of the reed width
+  highlightColor: string;
+  /** Seam: darkens the outer edge of every reed, like a groove between reeds. */
+  seam: number; // 0..1, perceptual darkening at the very edge
+  seamWidth: number; // fraction of the reed width, per side
 }
 
 export interface LightingSettings {
@@ -122,6 +147,8 @@ export interface CropSettings {
   y: number;
   w: number;
   h: number;
+  /** id of the named output format in use ('' = none). See FORMATS. */
+  target: string;
 }
 
 export interface ExportSettings {
@@ -154,6 +181,22 @@ export const ASPECTS: Record<string, [number, number] | null> = {
   '21:9': [21, 9],
   custom: null,
 };
+
+/** Named output formats: picking one sets the crop ratio and the output width. */
+export interface OutputFormat {
+  id: string;
+  label: string;
+  w: number;
+  h: number;
+}
+export const FORMATS: OutputFormat[] = [
+  { id: 'post', label: 'LinkedIn post', w: 1200, h: 1200 },
+  { id: 'banner', label: 'LinkedIn banner', w: 1584, h: 396 },
+  { id: 'hero', label: 'Web hero 16:9', w: 1920, h: 1080 },
+  { id: 'cover', label: 'Cover art (letter, top half)', w: 2550, h: 1650 },
+  { id: 'story', label: 'Story 9:16', w: 1080, h: 1920 },
+  { id: 'og', label: 'Link preview', w: 1200, h: 630 },
+];
 
 export function aspectRatio(c: CropSettings): number {
   const a = ASPECTS[c.aspect];
@@ -189,6 +232,12 @@ export function makeShape(partial: Partial<Shape> = {}): Shape {
     fill: 'solid',
     color2: '#ffffff',
     gradientAngle: 90,
+    coreSize: 0.3,
+    rows: 7,
+    segment: 400,
+    stagger: 0.37,
+    rowFill: 0.56,
+    segmentGap: 0.03,
     ...partial,
   };
 }
@@ -197,7 +246,7 @@ export function defaultState(): StudioState {
   return {
     version: 1,
     name: 'Untitled',
-    background: { type: 'solid', color: '#051b3e', color2: '#020a18', angle: 0, cx: 0.5, cy: 0.5, radius: 0.75, transparent: false },
+    background: { type: 'solid', color: '#051b3e', color2: '#020a18', color3: '#041531', angle: 0, cx: 0.5, cy: 0.5, radius: 0.75, transparent: false },
     shapes: [makeShape({ color: '#f4c542' })],
     glass: {
       enabled: true,
@@ -223,6 +272,12 @@ export function defaultState(): StudioState {
       reflection: 0.6,
       specular: 0.6,
       shading: 0,
+      highlight: 0,
+      highlightPos: 0.27,
+      highlightWidth: 0.11,
+      highlightColor: '#fff7e0',
+      seam: 0,
+      seamWidth: 0.06,
     },
     lighting: {
       lightAngle: -60,
@@ -234,8 +289,8 @@ export function defaultState(): StudioState {
       shadowSoftness: 12,
     },
     post: { toneMap: 'none', exposure: 0, grain: 0.04, grainSize: 1.2 },
-    crop: { visible: true, aspect: '1:1', customW: 5, customH: 4, x: -400, y: -400, w: 800, h: 800 },
-    export: { width: 2048, format: 'png', quality: 0.92, supersample: 2, filePattern: '{preset}_{ratio}_{w}x{h}' },
+    crop: { visible: true, aspect: '1:1', customW: 5, customH: 4, x: -400, y: -400, w: 800, h: 800, target: '' },
+    export: { width: 2048, format: 'png', quality: 0.92, supersample: 2, filePattern: 'webspenser-glass-{target}-{preset}' },
   };
 }
 

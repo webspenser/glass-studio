@@ -14,15 +14,17 @@
 // they are converted to linear after mixing.
 uniform vec4 uBgColor;          // sRGB start colour, a = 0 when transparent
 uniform vec3 uBgColor2;         // sRGB end colour
-uniform int uBgType;            // 0 solid, 1 linear, 2 radial
+uniform vec3 uBgColor3;         // sRGB, ambient only: lower-right glow
+uniform int uBgType;            // 0 solid, 1 linear, 2 radial, 3 ambient
 uniform vec4 uCrop;             // crop rect x, y, w, h (gradients are framed by it)
 uniform vec4 uBgGrad;           // angle(rad), cx, cy (0..1 of crop), radius (0..1 of longer side)
 uniform int uShapeCount;
 uniform vec4 uShapeA[MAX_SHAPES]; // x, y, rotation(rad), type
 uniform vec4 uShapeB[MAX_SHAPES]; // halfW, halfH, cornerRadius, blur
-uniform vec4 uShapeC[MAX_SHAPES]; // linear rgb, opacity
-uniform vec4 uShapeD[MAX_SHAPES]; // glow, glowRadius, gradientAngle(rad), fill (0 solid, 1 linear, 2 core)
-uniform vec4 uShapeE[MAX_SHAPES]; // linear rgb of the second gradient colour, -
+uniform vec4 uShapeC[MAX_SHAPES]; // sRGB rgb, opacity
+uniform vec4 uShapeD[MAX_SHAPES]; // glow, glowRadius, gradientAngle(rad) or core size, fill (0 solid, 1 linear, 2 core)
+uniform vec4 uShapeE[MAX_SHAPES]; // sRGB rgb of the second gradient colour, rows: gap fraction
+uniform vec4 uShapeF[MAX_SHAPES]; // rows only: row count, segment length, stagger, row fill
 
 uniform int uGlassOn;
 uniform vec3 uLightDir;       // unit vector toward the key light (scene space, z toward viewer)
@@ -43,18 +45,44 @@ float sdRoundBox(vec2 p, vec2 halfSize, float r) {
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+// A block of rows of bars. Each row is shifted against the one above.
+float sdRows(vec2 lp, vec2 halfSize, float corner, vec4 f, float gap) {
+  float rows = max(f.x, 1.0);
+  float rowH = 2.0 * halfSize.y / rows;
+  float ri = clamp(floor((lp.y + halfSize.y) / rowH), 0.0, rows - 1.0);
+  float ly = lp.y + halfSize.y - (ri + 0.5) * rowH;
+  float seg = max(f.y, 1.0);
+  float xs = lp.x / seg + ri * f.z;
+  float lx = (xs - floor(xs) - 0.5) * seg;
+  vec2 hs = vec2(0.5 * seg * (1.0 - gap), 0.5 * rowH * f.w);
+  float d = sdRoundBox(vec2(lx, ly), hs, corner);
+  return max(d, abs(lp.x) - halfSize.x); // clip to the block width
+}
+
 float shapeSDF(int i, vec2 p) {
   vec4 a = uShapeA[i];
   vec4 b = uShapeB[i];
   vec2 lp = rot2(-a.z) * (p - a.xy);
   int type = int(a.w + 0.5);
   if (type == 0) return sdCircle(lp, b.x);
+  if (type == 2) return sdRows(lp, b.xy, b.z, uShapeF[i], uShapeE[i].w);
   return sdRoundBox(lp, b.xy, b.z);
 }
 
-// Background colour at p (linear, not premultiplied).
+// Background colour at p (sRGB, not premultiplied).
 vec3 backgroundColor(vec2 p) {
-  if (uBgType == 0) return srgbToLinear(uBgColor.rgb);
+  if (uBgType == 0) return uBgColor.rgb;
+  if (uBgType == 3) {
+    // Ambient: a base colour with two wide soft glows, upper left and lower
+    // right. Positions and sizes are in crop heights, so it frames any ratio.
+    vec2 q = (p - uCrop.xy) / max(uCrop.w, 1e-3);
+    float asp = uCrop.z / max(uCrop.w, 1e-3);
+    vec2 d1 = q - vec2(asp * 0.28, 0.32);
+    vec2 d2 = q - vec2(asp * 0.78, 0.72);
+    vec3 col = mix(uBgColor.rgb, uBgColor2, 0.85 * exp(-dot(d1, d1) * 4.0));
+    col = mix(col, uBgColor3, 0.75 * exp(-dot(d2, d2) * 3.0));
+    return col;
+  }
   vec2 c = uCrop.xy + uBgGrad.yz * uCrop.zw;
   float t;
   if (uBgType == 1) {
@@ -67,10 +95,10 @@ vec3 backgroundColor(vec2 p) {
   }
   t = clamp(t, 0.0, 1.0);
   t = t * t * (3.0 - 2.0 * t); // smooth ends, no visible "edge" at the stops
-  return srgbToLinear(mix(uBgColor.rgb, uBgColor2, t));
+  return mix(uBgColor.rgb, uBgColor2, t);
 }
 
-// Fill colour of shape i at p, given its signed distance d (linear rgb).
+// Fill colour of shape i at p, given its signed distance d (sRGB).
 vec3 shapeFill(int i, vec2 p, float d) {
   vec4 a = uShapeA[i];
   vec4 b = uShapeB[i];
@@ -85,9 +113,13 @@ vec3 shapeFill(int i, vec2 p, float d) {
     t = clamp(0.5 + 0.5 * dot(lp, dir) / max(extent, 1e-3), 0.0, 1.0);
   } else {
     // Core: edge colour at the outline, second colour along the centre line.
-    float inner = int(a.w + 0.5) == 0 ? b.x : min(b.x, b.y);
-    t = clamp(-d / max(inner, 1e-3), 0.0, 1.0);
-    t = t * t; // ease-in: a narrow hot core with the edge colour around it
+    int type = int(a.w + 0.5);
+    float inner = type == 0 ? b.x : min(b.x, b.y);
+    if (type == 2) inner = b.y / max(uShapeF[i].x, 1.0) * uShapeF[i].w;
+    // Gaussian core around the centre line; g.z is its half-width as a
+    // fraction of the shape's half-thickness.
+    float dc = max(inner + d, 0.0) / max(g.z * inner, 1e-3);
+    t = exp(-dc * dc * 0.6931);
   }
   return mix(uShapeC[i].rgb, uShapeE[i].rgb, t);
 }
@@ -130,7 +162,10 @@ float glassLight(vec2 p) {
 void main() {
   vec2 p = scenePos();
   float px = uScale;
-  vec4 col = vec4(backgroundColor(p) * uBgColor.a, uBgColor.a); // premultiplied
+  // Shapes are composited in sRGB space with straight alpha, like design
+  // tools do, so opacity and soft edges give the colours a designer expects.
+  vec3 rgb = backgroundColor(p);
+  float alpha = uBgColor.a;
 
   vec3 glow = vec3(0.0);
   float glowA = 0.0;
@@ -142,17 +177,19 @@ void main() {
     vec4 g = uShapeD[i];
     float soft = max(b.w, px * 0.75);
     float cov = smoothstep(soft, -soft, d) * c.a;
-    // "over" composite in premultiplied space
     vec3 fillCol = shapeFill(i, p, d);
-    col = vec4(fillCol * cov, cov) + col * (1.0 - cov);
+    float na = cov + alpha * (1.0 - cov);
+    if (na > 0.0) rgb = (fillCol * cov + rgb * alpha * (1.0 - cov)) / na;
+    alpha = na;
     if (g.x > 0.0) {
       // Gaussian halo: fades to nothing by ~2 radii (an exponential tail tints everything).
       float dd = max(d, 0.0) / max(g.y, 1.0);
       float e = g.x * exp(-dd * dd * 2.0) * (1.0 - cov) * c.a;
-      glow += c.rgb * e;
+      glow += srgbToLinear(c.rgb) * e;
       glowA += e;
     }
   }
+  vec4 col = vec4(srgbToLinear(rgb) * alpha, alpha); // linear, premultiplied
   col.rgb += glow;
   col.a = clamp(col.a + glowA * 0.6, 0.0, 1.0);
 

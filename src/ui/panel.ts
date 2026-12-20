@@ -1,7 +1,8 @@
 import { Pane, FolderApi } from 'tweakpane';
 import type { App } from '../app';
 import { showError } from '../app';
-import { ASPECTS, StudioState, cloneState, makeShape, newId } from '../state';
+import { ASPECTS, FORMATS, ShapeType, StudioState, cloneState, makeShape, newId } from '../state';
+import { GROUNDS, LIGHTS, SCENES, STUDIO_FLUTE_SHARE, Look, applyLook } from '../looks';
 import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPresets, starterPresets } from '../presets';
 import { SIZE_PRESETS, buildFileName, downloadBlob, exportImage, outputSize } from '../export';
 import { parseHDR } from '../hdr';
@@ -18,6 +19,7 @@ export class Panel {
   private userPresets: StudioState[] = loadUserPresets();
   private starters = starterPresets();
   private ui = { preset: '' };
+  private look: Look = { ground: 'cove', scene: 'beam', light: 'lumen' };
 
   constructor(private app: App, private container: HTMLElement) {
     this.ui.preset = app.state.name;
@@ -46,6 +48,7 @@ export class Panel {
     });
 
     this.buildPresets(pane);
+    this.buildLook(pane);
     this.buildBackground(pane, st);
     this.buildShapes(pane, st);
     this.buildGlass(pane, st);
@@ -141,14 +144,39 @@ export class Panel {
     this.build();
   }
 
+  // ------------------------------------------------------------------ looks
+
+  /** Quick looks: ground + scene + light colour, sized to the current crop. */
+  private buildLook(pane: Pane): void {
+    const f = this.folder(pane, 'Quick look', true);
+    const opts = (rec: Record<string, { label: string } | string>) => {
+      const o: Record<string, string> = {};
+      for (const [k, v] of Object.entries(rec)) o[typeof v === 'string' ? v : v.label] = k;
+      return o;
+    };
+    // These pick the look; nothing changes until "Apply look".
+    f.addBinding(this.look, 'ground', { options: opts(GROUNDS) });
+    f.addBinding(this.look, 'scene', { label: 'behind the glass', options: opts(SCENES) });
+    f.addBinding(this.look, 'light', { label: 'light colour', options: opts(LIGHTS) });
+    f.addButton({ title: 'Apply look (replaces shapes + glass)' }).on('click', () => {
+      applyLook(this.app.state, this.look);
+      this.app.selectedId = null;
+      this.app.invalidate();
+      this.build();
+    });
+  }
+
   // ------------------------------------------------------------------ background
 
   private buildBackground(pane: Pane, st: StudioState): void {
     const B = st.background;
     const f = this.folder(pane, 'Background', true);
-    f.addBinding(B, 'type', { label: 'fill', options: { solid: 'solid', 'linear gradient': 'linear', 'radial gradient': 'radial' } }).on('change', () => this.build());
-    f.addBinding(B, 'color', { label: B.type === 'solid' ? 'color' : B.type === 'radial' ? 'centre color' : 'start color' });
-    if (B.type !== 'solid') {
+    f.addBinding(B, 'type', { label: 'fill', options: { solid: 'solid', 'linear gradient': 'linear', 'radial gradient': 'radial', 'ambient (two soft glows)': 'ambient' } }).on('change', () => this.build());
+    f.addBinding(B, 'color', { label: B.type === 'solid' ? 'color' : B.type === 'ambient' ? 'base color' : B.type === 'radial' ? 'centre color' : 'start color' });
+    if (B.type === 'ambient') {
+      f.addBinding(B, 'color2', { label: 'upper-left glow' });
+      f.addBinding(B, 'color3', { label: 'lower-right glow' });
+    } else if (B.type !== 'solid') {
       f.addBinding(B, 'color2', { label: B.type === 'radial' ? 'edge color' : 'end color' });
       f.addButton({ title: 'Swap colors' }).on('click', () => {
         [B.color, B.color2] = [B.color2, B.color];
@@ -170,17 +198,20 @@ export class Panel {
   private buildShapes(pane: Pane, st: StudioState): void {
     const app = this.app;
     const f = this.folder(pane, 'Shapes', true);
-    const add = (type: 'circle' | 'bar') => {
+    const add = (type: ShapeType) => {
       if (st.shapes.length >= MAX_SHAPES) return showError(`Maximum ${MAX_SHAPES} shapes.`);
       const c = st.crop;
       const s = makeShape({
         type,
         x: Math.round(c.x + c.w / 2),
         y: Math.round(c.y + c.h / 2),
-        width: type === 'circle' ? Math.round(c.w * 0.4) : Math.round(c.w * 0.6),
-        height: Math.round(c.w * 0.12),
+        width: type === 'circle' ? Math.round(c.w * 0.4) : type === 'rows' ? Math.round(c.w * 2) : Math.round(c.w * 0.6),
+        height: type === 'rows' ? Math.round((c.h * 11) / 7) : Math.round(c.w * 0.12),
+        rows: 11,
+        segment: Math.round(c.h / 0.9),
         color: type === 'circle' ? '#ffffff' : '#259572',
         rotation: type === 'bar' ? -20 : 0,
+        ...(type === 'rows' ? { roundness: 0, glow: 0 } : {}),
       });
       st.shapes.push(s);
       app.selectedId = s.id;
@@ -189,6 +220,7 @@ export class Panel {
     };
     f.addButton({ title: '+ Circle' }).on('click', () => add('circle'));
     f.addButton({ title: '+ Bar' }).on('click', () => add('bar'));
+    f.addButton({ title: '+ Bar rows' }).on('click', () => add('rows'));
 
     if (!st.shapes.length) return;
     const options: Record<string, string> = { '— none —': '' };
@@ -202,18 +234,26 @@ export class Panel {
     const s = app.selected;
     if (!s) return;
     const sf = f.addFolder({ title: `Shape ${st.shapes.indexOf(s) + 1}`, expanded: true });
-    sf.addBinding(s, 'type', { options: { circle: 'circle', bar: 'bar' } }).on('change', () => this.build());
+    sf.addBinding(s, 'type', { options: { circle: 'circle', bar: 'bar', 'bar rows': 'rows' } }).on('change', () => this.build());
     sf.addBinding(s, 'fill', { options: { solid: 'solid', 'linear gradient': 'linear', 'core glow (edge → centre)': 'core' } }).on('change', () => this.build());
     sf.addBinding(s, 'color', { label: s.fill === 'core' ? 'edge color' : s.fill === 'linear' ? 'start color' : 'color' });
     if (s.fill !== 'solid') sf.addBinding(s, 'color2', { label: s.fill === 'core' ? 'centre color' : 'end color' });
+    if (s.fill === 'core') sf.addBinding(s, 'coreSize', { label: 'core size', min: 0.02, max: 1, step: 0.01 });
     if (s.fill === 'linear') sf.addBinding(s, 'gradientAngle', { label: 'gradient angle °', min: -180, max: 180, step: 1 });
     sf.addBinding(s, 'opacity', { min: 0, max: 1, step: 0.01 });
     sf.addBinding(s, 'x', { min: st.crop.x - st.crop.w * 0.5, max: st.crop.x + st.crop.w * 1.5, step: 1 });
     sf.addBinding(s, 'y', { min: st.crop.y - st.crop.h * 0.5, max: st.crop.y + st.crop.h * 1.5, step: 1 });
-    sf.addBinding(s, 'width', { label: s.type === 'circle' ? 'diameter' : 'length', min: 4, max: 2000, step: 1 });
-    if (s.type === 'bar') {
-      sf.addBinding(s, 'height', { label: 'thickness', min: 2, max: 1000, step: 1 });
+    sf.addBinding(s, 'width', { label: s.type === 'circle' ? 'diameter' : s.type === 'rows' ? 'block width' : 'length', min: 4, max: 6000, step: 1 });
+    if (s.type !== 'circle') {
+      sf.addBinding(s, 'height', { label: s.type === 'rows' ? 'block height' : 'thickness', min: 2, max: 4000, step: 1 });
       sf.addBinding(s, 'roundness', { label: 'rounded ends', min: 0, max: 1, step: 0.01 });
+    }
+    if (s.type === 'rows') {
+      sf.addBinding(s, 'rows', { min: 1, max: 40, step: 1 });
+      sf.addBinding(s, 'rowFill', { label: 'bar thickness', min: 0.05, max: 1, step: 0.01 });
+      sf.addBinding(s, 'segment', { label: 'bar length', min: 10, max: 4000, step: 1 });
+      sf.addBinding(s, 'segmentGap', { label: 'gap between bars', min: 0, max: 0.9, step: 0.005 });
+      sf.addBinding(s, 'stagger', { label: 'row stagger', min: 0, max: 1, step: 0.01 });
     }
     sf.addBinding(s, 'rotation', { min: -180, max: 180, step: 0.5 });
     sf.addBinding(s, 'blur', { label: 'blur / soft edge', min: 0, max: 200, step: 0.5 });
@@ -255,6 +295,21 @@ export class Panel {
     f.addBinding(g, 'enabled', { label: 'show glass' });
     f.addBinding(g, 'profile', { options: { 'flat': 'flat', 'convex (reeded)': 'convex', 'concave (fluted)': 'concave' } });
     f.addBinding(g, 'slatWidth', { label: 'slat width', min: 4, max: 400, step: 0.5 });
+    // The same width as a share of the crop width, so it reads the same at any output size.
+    const share = {
+      get pct() {
+        return (g.slatWidth / Math.max(st.crop.w, 1)) * 100;
+      },
+      set pct(v: number) {
+        g.slatWidth = Math.round(v * st.crop.w) / 100;
+      },
+    };
+    f.addBinding(share, 'pct', { label: 'width % of crop', min: 0.3, max: 20, step: 0.05 });
+    f.addButton({ title: `Studio flute width (${(STUDIO_FLUTE_SHARE * 100).toFixed(1)}% of crop)` }).on('click', () => {
+      share.pct = STUDIO_FLUTE_SHARE * 100;
+      this.app.invalidate();
+      this.pane.refresh();
+    });
     f.addBinding(g, 'gap', { min: 0, max: 200, step: 0.5 });
     f.addBinding(g, 'offset', { label: 'array offset', min: -200, max: 200, step: 0.5 });
     f.addBinding(g, 'slant', { label: 'slant °', min: -60, max: 60, step: 0.1 });
@@ -279,6 +334,14 @@ export class Panel {
     s.addBinding(g, 'reflection', { min: 0, max: 2, step: 0.01 });
     s.addBinding(g, 'specular', { min: 0, max: 3, step: 0.01 });
     s.addBinding(g, 'shading', { label: 'reed shading', min: 0, max: 1, step: 0.01 });
+
+    const h = f.addFolder({ title: 'Highlight & seam', expanded: false });
+    h.addBinding(g, 'highlight', { label: 'highlight stripe', min: 0, max: 2, step: 0.01 });
+    h.addBinding(g, 'highlightPos', { label: 'stripe position', min: -0.5, max: 0.5, step: 0.005 });
+    h.addBinding(g, 'highlightWidth', { label: 'stripe width', min: 0.01, max: 0.5, step: 0.005 });
+    h.addBinding(g, 'highlightColor', { label: 'stripe color' });
+    h.addBinding(g, 'seam', { label: 'seam darkness', min: 0, max: 1, step: 0.01 });
+    h.addBinding(g, 'seamWidth', { label: 'seam width', min: 0.005, max: 0.25, step: 0.005 });
   }
 
   // ------------------------------------------------------------------ lighting
@@ -337,16 +400,34 @@ export class Panel {
     const e = st.export;
     const f = this.folder(pane, 'Crop & export', true);
     f.addBinding(c, 'visible', { label: 'show crop' });
+    // Named formats set the crop ratio and the output width in one step.
+    const formatOpts: Record<string, string> = { '— none —': '' };
+    for (const fm of FORMATS) formatOpts[`${fm.label} · ${fm.w} × ${fm.h}`] = fm.id;
+    f.addBinding(c, 'target', { label: 'format', options: formatOpts }).on('change', (ev) => {
+      const fm = FORMATS.find((x) => x.id === ev.value);
+      if (fm) {
+        c.aspect = 'custom';
+        c.customW = fm.w;
+        c.customH = fm.h;
+        e.width = fm.w;
+        app.enforceCropAspect('center');
+      }
+      this.build();
+    });
     const aspectOpts: Record<string, string> = {};
     for (const k of Object.keys(ASPECTS)) aspectOpts[k] = k;
     f.addBinding(c, 'aspect', { options: aspectOpts }).on('change', () => {
+      c.target = '';
       app.enforceCropAspect('center');
       this.build();
     });
     if (c.aspect === 'custom') {
-      const onCustom = () => app.enforceCropAspect('center');
-      f.addBinding(c, 'customW', { label: 'ratio W', min: 1, max: 100, step: 1 }).on('change', onCustom);
-      f.addBinding(c, 'customH', { label: 'ratio H', min: 1, max: 100, step: 1 }).on('change', onCustom);
+      const onCustom = () => {
+        c.target = '';
+        app.enforceCropAspect('center');
+      };
+      f.addBinding(c, 'customW', { label: 'ratio W', min: 1, max: 8192, step: 1 }).on('change', onCustom);
+      f.addBinding(c, 'customH', { label: 'ratio H', min: 1, max: 8192, step: 1 }).on('change', onCustom);
     }
     f.addButton({ title: 'Zoom view to crop (F)' }).on('click', () => app.fitViewToCrop());
 

@@ -11,10 +11,10 @@ import finalSrc from '../shaders/final.frag.glsl?raw';
 
 const HEADER = '#version 300 es\n';
 export const MAX_SHAPES = 16;
-export const SHAPE_IDS = { circle: 0, bar: 1 } as const;
+export const SHAPE_IDS = { circle: 0, bar: 1, rows: 2 } as const;
 export const PROFILE_IDS = { flat: 0, convex: 1, concave: 2 } as const;
 export const FILL_IDS = { solid: 0, linear: 1, core: 2 } as const;
-export const BG_TYPE_IDS = { solid: 0, linear: 1, radial: 2 } as const;
+export const BG_TYPE_IDS = { solid: 0, linear: 1, radial: 2, ambient: 3 } as const;
 
 export type Quality = 'preview' | 'full' | 'export';
 export type OutputMode = 0 | 1 | 2; // premultiplied | straight | flattened
@@ -50,6 +50,7 @@ export class Renderer {
   private shapeC = new Float32Array(MAX_SHAPES * 4);
   private shapeD = new Float32Array(MAX_SHAPES * 4);
   private shapeE = new Float32Array(MAX_SHAPES * 4);
+  private shapeF = new Float32Array(MAX_SHAPES * 4);
   readonly maxTex: number;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -222,12 +223,13 @@ export class Renderer {
     const crop = state.crop;
     bg.f('uBgColor', ...hexToRgb(B.color), B.transparent ? 0 : 1)
       .f('uBgColor2', ...hexToRgb(B.color2))
+      .f('uBgColor3', ...hexToRgb(B.color3 ?? B.color2))
       .i('uBgType', BG_TYPE_IDS[B.type] ?? 0)
       .f('uCrop', crop.x, crop.y, crop.w, crop.h)
       .f('uBgGrad', B.angle * DEG, B.cx, B.cy, B.radius);
     this.uploadShapes(state);
     bg.i('uShapeCount', Math.min(state.shapes.length, MAX_SHAPES));
-    bg.v4('uShapeA', this.shapeA).v4('uShapeB', this.shapeB).v4('uShapeC', this.shapeC).v4('uShapeD', this.shapeD).v4('uShapeE', this.shapeE);
+    bg.v4('uShapeA', this.shapeA).v4('uShapeB', this.shapeB).v4('uShapeC', this.shapeC).v4('uShapeD', this.shapeD).v4('uShapeE', this.shapeE).v4('uShapeF', this.shapeF);
     this.setSlatUniforms(bg, state);
     const lightDir = this.lightDir(state);
     bg.i('uGlassOn', g.enabled ? 1 : 0)
@@ -272,6 +274,9 @@ export class Renderer {
       .f('uReflection', g.reflection)
       .f('uSpecular', g.specular)
       .f('uShading', g.shading ?? 0)
+      .f('uHighlight', g.highlight ?? 0, g.highlightPos ?? 0.27, Math.max(0.005, g.highlightWidth ?? 0.11), 0)
+      .f('uHighlightColor', ...hexToRgb(g.highlightColor ?? '#ffffff'))
+      .f('uSeam', g.seam ?? 0, Math.max(0.001, g.seamWidth ?? 0.06))
       .f('uLightDir', ...lightDir)
       .i('uSamples', SAMPLES[quality]);
     this.draw();
@@ -327,15 +332,24 @@ export class Renderer {
     for (let i = 0; i < n; i++) {
       const s = state.shapes[i];
       const o = i * 4;
-      const [r, g, b] = hexToLinear(s.color);
-      const isBar = s.type === 'bar';
+      const [r, g, b] = hexToRgb(s.color);
+      const isBar = s.type !== 'circle';
+      const isRows = s.type === 'rows';
       const hw = s.width / 2;
       const hh = isBar ? s.height / 2 : hw;
+      const rows = Math.max(1, Math.round(s.rows ?? 7));
+      const seg = Math.max(1, s.segment ?? 400);
+      const gap = Math.max(0, Math.min(0.95, s.segmentGap ?? 0.03));
+      const fill = Math.max(0.01, Math.min(1, s.rowFill ?? 0.56));
+      // Corner radius: for rows it is relative to one bar, not the whole block.
+      const cornerBase = isRows ? Math.min((seg * (1 - gap)) / 2, (hh / rows) * fill) : Math.min(hw, hh);
       this.shapeA.set([s.x, s.y, s.rotation * DEG, SHAPE_IDS[s.type] ?? 0], o);
-      this.shapeB.set([hw, hh, isBar ? s.roundness * Math.min(hw, hh) : hw, s.blur], o);
+      this.shapeB.set([hw, hh, isBar ? s.roundness * cornerBase : hw, s.blur], o);
       this.shapeC.set([r, g, b, s.opacity], o);
-      this.shapeD.set([s.glow, s.glowRadius, (s.gradientAngle ?? 0) * DEG, FILL_IDS[s.fill] ?? 0], o);
-      this.shapeE.set([...hexToLinear(s.color2 ?? s.color), 0], o);
+      const isCore = s.fill === 'core';
+      this.shapeD.set([s.glow, s.glowRadius, isCore ? Math.max(0.01, s.coreSize ?? 0.3) : (s.gradientAngle ?? 0) * DEG, FILL_IDS[s.fill] ?? 0], o);
+      this.shapeE.set([...hexToRgb(s.color2 ?? s.color), gap], o);
+      this.shapeF.set([rows, seg, s.stagger ?? 0, fill], o);
     }
   }
 }

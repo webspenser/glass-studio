@@ -50,11 +50,25 @@ The app requires WebGL2, which every current desktop browser has. WebP export ne
 
 ### Backgrounds and shapes
 
-- **Background fill**: solid, linear gradient (angle) or radial gradient (centre and radius). Gradient positions are relative to the crop, so the framing stays the same when you move or resize the crop. Colours blend in sRGB, the way design tools do.
-- **Shapes**: add as many as you need, up to 16 circles and bars, with **+ Circle** / **+ Bar**. Click a shape on the canvas or pick it from **selected** to edit it. **Bring forward** / **Send backward** change the stacking order.
-- **Shape fill**: solid, linear gradient (angle in the shape's own frame) or **core glow**. Core glow uses the edge colour at the outline and blends to the centre colour along the middle, which gives a hot-core light bar look.
+- **Background fill**: solid, linear gradient (angle), radial gradient (centre and radius) or **ambient**. Ambient is a base colour with two wide soft glows, one upper left and one lower right. Gradient positions are relative to the crop, so the framing stays the same when you move or resize the crop. Colours blend in sRGB, the way design tools do.
+- **Shapes**: add up to 16 with **+ Circle**, **+ Bar** or **+ Bar rows**. Bar rows is one shape that draws a block of staggered rows of bars (row count, bar length, gap and stagger). Shapes also blend in sRGB, so opacity and soft edges give the colours you would get in a design tool. Click a shape on the canvas or pick it from **selected** to edit it. **Bring forward** / **Send backward** change the stacking order.
+- **Shape fill**: solid, linear gradient (angle in the shape's own frame) or **core glow**. Core glow uses the edge colour at the outline and the centre colour along the middle, which gives a hot-core light bar look. **Core size** sets how wide the hot core is.
 - **Reed shape** (Glass → Optics): the reed's cross-section, as a superellipse. 2 is a semicircle (the classic reed), 1 is a pointed ridge, and values above 2 flatten the top and push the curvature into tight shoulders near the edges. Tight shoulders turn environment reflections into thin, sharp specular lines; around 2.5–3 gives that while keeping the strong lens effect in the middle. Use **env rotation** to choose which shoulder catches the light.
 - **Reed shading** (Glass → Surface): darkens the side of each reed that faces away from the key light (**light angle**). It isn't physically correct, but it is how fluted glass usually looks in product photography. Set it to 0 for neutral glass.
+
+- **Highlight stripe** (Glass → Highlight & seam): a thin bright line at a fixed place on every reed. Its brightness follows the scene straight behind it, not the refracted image, so it redraws the true outline of a bright shape across the reeds. It isn't physical; it is the look of the earlier Webspenser studio.
+- **Seam** (same folder): darkens the outer edge of every reed, like a groove between reeds. Dark grounds take about 0.5, light grounds about 0.15.
+- **Width % of crop** (Glass): the slat width as a share of the crop width. The earlier studio used 2.2%, which the **Studio flute width** button sets.
+
+### Quick looks
+
+**Quick look** rebuilds the scene from three choices, sized to the current crop:
+
+- **Ground**: Deep Cove, Sandrift paper, White or Eucalyptus night (an ambient background).
+- **Behind the glass**: Beam (a diagonal light bar), Orb (a glowing circle with a faint beam) or Bars (rows of bars with a beam).
+- **Light colour**: Lumen, Eucalyptus, Sandrift or Cool white (a halo colour and a core colour).
+
+**Apply look** replaces the background, the shapes and the glass finish. It keeps the crop, the export settings and the slat width. Grounds, lights and scenes live in `src/looks.ts`; add an entry there and it appears in the panel.
 
 Units are scene units, which equal CSS pixels at 100% zoom. Every size (slat width, blur, glow, grain) is stored in scene units. Export maps the crop rectangle onto the output pixels, so a 1080 export and a 4K export of the same crop look identical. The 4K one simply has more detail.
 
@@ -74,7 +88,9 @@ Rendering happens only on demand: when nothing changes, nothing is drawn.
 | WebP | yes | Has a quality slider. |
 | JPEG | no | Flattened onto the background colour. Has a quality slider. |
 
-The file name comes from **file pattern**. The tokens are `{preset}`, `{ratio}`, `{w}`, `{h}`, `{format}`, `{date}` and `{time}`. The default `{preset}_{ratio}_{w}x{h}` produces, for example, `deep-cove-and-lumen-circle_16x9_3840x2160.png`.
+**Format** (Crop & export) picks a named output: LinkedIn post 1200 × 1200, LinkedIn banner 1584 × 396, Web hero 1920 × 1080, Cover art 2550 × 1650, Story 1080 × 1920 or Link preview 1200 × 630. It sets the crop ratio and the output width in one step. To add one, edit `FORMATS` in `src/state.ts`.
+
+The file name comes from **file pattern**. The tokens are `{preset}`, `{target}`, `{ratio}`, `{w}`, `{h}`, `{format}`, `{date}` and `{time}`. `{target}` is the named format (`post`, `banner`, `hero`, `cover`, `story`, `og`), or the ratio when none is chosen. The default `webspenser-glass-{target}-{preset}` produces, for example, `webspenser-glass-hero-sandrift-paper-and-eucalyptus-beam.png`.
 
 ## Presets
 
@@ -121,9 +137,9 @@ Tone mapping defaults to **none (brand-exact)**, so a flat brand colour comes ou
 
 ### Extending
 
-- **New shape type.** Add an SDF and a branch in `shapeSDF()` in `src/shaders/background.frag.glsl`. Add an id to `SHAPE_IDS` in `src/renderer/Renderer.ts` and to `ShapeType` in `src/state.ts`. Add hit-testing in `App.hitTest()` (`src/app.ts`) and the type option in `src/ui/panel.ts`. Shape parameters travel through four `vec4` uniform arrays (`uShapeA`–`uShapeD`), so use a spare component or add an array.
+- **New shape type.** Add an SDF and a branch in `shapeSDF()` in `src/shaders/background.frag.glsl`. Add an id to `SHAPE_IDS` in `src/renderer/Renderer.ts` and to `ShapeType` in `src/state.ts`. Add hit-testing in `App.hitTest()` (`src/app.ts`) and the type option in `src/ui/panel.ts`. Shape parameters travel through six `vec4` uniform arrays (`uShapeA`–`uShapeF`), so use a spare component or add an array.
 - **New glass profile.** For new cross-sections, first try the superellipse (`reedHeight()` / `reedNormalX()`). Otherwise add a branch to `profileNormalX()` (surface slope across the bar) and `profilePath()` (glass thickness) in `src/shaders/slats.glsl`. Add an id to `PROFILE_IDS` in `Renderer.ts` and to `GlassProfile` in `state.ts`, and add the panel option. The caustic model in `background.frag` treats non-flat profiles as cylindrical lenses.
-- **Tuning against a reference image.** The "Deep Cove + Lumen diagonal banner" preset was tuned against a reference banner. The setting that matters most is **gap to background**: the further the glass sits from the shapes, the more each convex reed squeezes and flips what is behind it. Past the reed's focal length the image inverts, which turns a diagonal bar into steep streaks that lean the opposite way.
+- **Tuning against a reference image.** The "Deep Cove + Lumen diagonal banner" preset was tuned against a banner from the earlier studio, using that tool's own settings: about 2.2× inverted magnification per reed, a highlight stripe 27% right of centre, dark seams, and a Lumen halo at about 80% over the ground with a Lumen-soft core. The setting that matters most is **gap to background**: the further the glass sits from the shapes, the more each convex reed squeezes and flips what is behind it. Past the reed's focal length the image inverts, which turns a diagonal bar into steep streaks that lean the opposite way.
 - **New setting.** Add it to `StudioState` and `defaultState()`. Then bind it in `panel.ts` and pass it as a uniform in `Renderer.ts`. Presets, JSON import/export and randomize pick it up automatically, and older presets fall back to the default value.
 
 ## Project layout
@@ -133,6 +149,7 @@ index.html               canvas, overlay (crop + selection), panel container
 src/main.ts              boot
 src/app.ts               state owner, viewport, render scheduling, pointer/crop interaction
 src/state.ts             StudioState type, defaults, normalisation (= preset format)
+src/looks.ts             quick looks: grounds, light pairs, scenes, studio glass finish
 src/presets.ts           starter presets, localStorage, JSON import/export, randomize
 src/brandTokens.ts       brand hex values
 src/export.ts            output size, file naming, encode + download

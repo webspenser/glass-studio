@@ -1,5 +1,5 @@
 import type { Renderer, OutputMode } from './renderer/Renderer';
-import { StudioState, aspectLabel, aspectRatio } from './state';
+import { FORMATS, StudioState, aspectLabel, aspectRatio } from './state';
 
 export const SIZE_PRESETS: Record<string, number> = {
   '1080': 1080,
@@ -17,13 +17,15 @@ export function outputSize(state: StudioState): { w: number; h: number } {
   return { w, h };
 }
 
-/** Expand the file-name pattern. Tokens: {preset} {ratio} {w} {h} {format} {date} {time} */
+/** Expand the file-name pattern. Tokens: {preset} {target} {ratio} {w} {h} {format} {date} {time} */
 export function buildFileName(state: StudioState): string {
   const { w, h } = outputSize(state);
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const tokens: Record<string, string> = {
     preset: slug(state.name || 'glass'),
+    // Named output format in use (post, banner, hero, ...); the ratio when there is none.
+    target: FORMATS.some((f) => f.id === state.crop.target) ? state.crop.target : aspectLabel(state.crop),
     ratio: aspectLabel(state.crop),
     w: String(w),
     h: String(h),
@@ -31,7 +33,7 @@ export function buildFileName(state: StudioState): string {
     date: `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`,
     time: `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`,
   };
-  const base = (state.export.filePattern || '{preset}_{ratio}_{w}x{h}').replace(/\{(\w+)\}/g, (m, k) => tokens[k] ?? m);
+  const base = (state.export.filePattern || 'webspenser-glass-{target}-{preset}').replace(/\{(\w+)\}/g, (m, k) => tokens[k] ?? m);
   return `${base.replace(/[\\/:*?"<>|]+/g, '-')}.${EXT[state.export.format]}`;
 }
 

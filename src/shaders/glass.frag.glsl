@@ -35,6 +35,9 @@ uniform float uInnerShadow;
 uniform float uReflection;
 uniform float uSpecular;
 uniform float uShading;      // 0..1 artistic cylinder shading of the transmitted image
+uniform vec4 uHighlight;     // strength, position (-0.5..0.5), width (fraction of the reed), -
+uniform vec3 uHighlightColor; // sRGB
+uniform vec2 uSeam;          // strength 0..1 (perceptual), width (fraction of the reed, per side)
 uniform vec3 uLightDir;
 uniform int uSamples;        // spectral x blur taps (quality knob)
 
@@ -183,13 +186,33 @@ void main() {
     vec3 bevelHl = vec3(bev * uBevelHighlight * facing * 0.9);
     col += refl + spec + bevelHl;
 
+    // Highlight stripe: a bright line at a fixed place on the reed, scaled by
+    // how bright the scene is straight behind it (unrefracted). Not physical,
+    // but it draws the real outline of a bright shape across the reeds.
+    vec3 stripe = vec3(0.0);
+    if (uHighlight.x > 0.0) {
+      float hu = (u - uHighlight.y) / max(uHighlight.z, 1e-3);
+      float behind = luma(linearToSrgb(bg.rgb));
+      // Added in sRGB space, so the strength reads the same on dark and light grounds.
+      vec3 add = uHighlightColor * exp(-hu * hu * 2.0) * uHighlight.x * (0.06 + 0.9 * behind);
+      vec3 lit = srgbToLinear(linearToSrgb(col) + add);
+      stripe = lit - col;
+      col = lit;
+    }
+    // Seam: a dark groove at the outer edge of each reed. The strength is
+    // perceptual (sRGB), hence the 2.2 power in linear light.
+    if (uSeam.x > 0.0) {
+      float sg = smoothstep(0.5 - uSeam.y, 0.5, abs(u));
+      col *= pow(1.0 - uSeam.x * sg, 2.2);
+    }
+
     // Alpha (only visible when the background is transparent). Light the glass
     // adds is premultiplied "light": its alpha is its luminance, so reflections
     // export as white sheen. Tint + frost add a faint coloured haze.
     float clear = 1.0 - refr.a;
     float hazeA = clear * clamp(uTintStrength * 0.12 + uRoughness * 0.15, 0.0, 0.5);
     col += uTint * hazeA;
-    float lightA = clear * clamp(luma(refl + spec + bevelHl), 0.0, 1.0);
+    float lightA = clear * clamp(luma(refl + spec + bevelHl + stripe), 0.0, 1.0);
     float a = clamp(refr.a + hazeA + lightA, 0.0, 1.0);
     result += vec4(col, a) * faceCov;
   }
