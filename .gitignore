@@ -4,3 +4,5 @@ dist
 .playwright-mcp
 .wrangler
 ref-target.png
+mcp/node_modules
+.superpowers
