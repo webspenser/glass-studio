@@ -330,24 +330,82 @@ export function defaultState(): StudioState {
   };
 }
 
-/** Deep-merge a loaded (possibly older / partial) preset onto fresh defaults. */
+/** The renderer draws at most this many shapes (MAX_SHAPES in src/renderer/Renderer.ts). */
+export const SHAPE_LIMIT = 16;
+
+/** Settings that take one of a fixed set of words. Anything else falls back to the default. */
+const CHOICES: Record<string, readonly string[]> = {
+  'background.type': ['solid', 'linear', 'radial', 'ambient'],
+  'glass.profile': ['flat', 'convex', 'concave'],
+  'post.toneMap': ['none', 'aces'],
+  'export.format': ['png', 'webp', 'jpeg'],
+  'shape.type': ['circle', 'bar', 'rows'],
+  'shape.fill': ['solid', 'linear', 'core'],
+};
+
+/**
+ * Lay loaded values over the defaults, keeping only settings that exist and
+ * hold the right kind of value. A design can come from a file or a link
+ * written by anyone, so nothing in it is taken on trust.
+ */
+function mergeTyped<T extends object>(group: string, base: T, over: unknown): T {
+  if (!over || typeof over !== 'object' || Array.isArray(over)) return base;
+  const out = { ...base } as Record<string, unknown>;
+  const from = over as Record<string, unknown>;
+  for (const key of Object.keys(out)) {
+    const v = from[key];
+    if (typeof v !== typeof out[key]) continue;
+    if (typeof v === 'number' && !Number.isFinite(v)) continue;
+    const choices = CHOICES[`${group}.${key}`];
+    if (choices && !choices.includes(v as string)) continue;
+    out[key] = v;
+  }
+  return out as T;
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** Merge a loaded (possibly older, partial or hand-written) design onto fresh defaults. */
 export function normalizeState(raw: unknown): StudioState {
   const d = defaultState();
   if (!raw || typeof raw !== 'object') return d;
   const r = raw as Partial<StudioState>;
-  const merge = <T extends object>(base: T, over: unknown): T =>
-    over && typeof over === 'object' ? { ...base, ...(over as Partial<T>) } : base;
+
+  const shapes = Array.isArray(r.shapes)
+    ? r.shapes
+        .filter((s) => s && typeof s === 'object' && !Array.isArray(s))
+        .slice(0, SHAPE_LIMIT)
+        .map((s, i) => {
+          const shape = mergeTyped('shape', makeShape(), s);
+          shape.id = newId();
+          shape.motionKey = validMotionKey(s.motionKey) ? s.motionKey : i;
+          shape.rows = clamp(Math.round(shape.rows), 1, 40);
+          return shape;
+        })
+    : d.shapes;
+
+  const crop = mergeTyped('crop', d.crop, r.crop);
+  if (!(crop.w > 0) || !(crop.h > 0)) Object.assign(crop, { w: d.crop.w, h: d.crop.h });
+  if (!(crop.customW > 0) || !(crop.customH > 0)) Object.assign(crop, { customW: d.crop.customW, customH: d.crop.customH });
+  if (!(crop.aspect in ASPECTS)) crop.aspect = d.crop.aspect;
+
+  // Output size is what a render costs: keep it within what can be rendered.
+  const exp = mergeTyped('export', d.export, r.export);
+  exp.width = clamp(exp.width, 16, 8192);
+  exp.supersample = clamp(Math.round(exp.supersample), 1, 4);
+  exp.quality = clamp(exp.quality, 0, 1);
+
   return {
     version: 1,
     name: typeof r.name === 'string' ? r.name : d.name,
-    background: merge(d.background, r.background),
-    shapes: Array.isArray(r.shapes) ? r.shapes.map((s, i) => makeShape({ ...s, id: newId(), motionKey: validMotionKey(s?.motionKey) ? s.motionKey : i })) : d.shapes,
-    glass: merge(d.glass, r.glass),
-    lighting: merge(d.lighting, r.lighting),
-    post: merge(d.post, r.post),
-    motion: sanitizeMotion(merge(d.motion, r.motion), d.motion),
-    crop: merge(d.crop, r.crop),
-    export: merge(d.export, r.export),
+    background: mergeTyped('background', d.background, r.background),
+    shapes,
+    glass: mergeTyped('glass', d.glass, r.glass),
+    lighting: mergeTyped('lighting', d.lighting, r.lighting),
+    post: mergeTyped('post', d.post, r.post),
+    motion: sanitizeMotion(mergeTyped('motion', d.motion, r.motion), d.motion),
+    crop,
+    export: exp,
   };
 }
 

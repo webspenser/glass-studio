@@ -2,7 +2,7 @@ import './style.css';
 import { App, showError } from './app';
 import { Panel } from './ui/panel';
 import { hasDesignLink, readDesignLink } from './link';
-import { stashPrevious, takePrevious } from './linkOpen';
+import { hasPrevious, markLinked, stashPrevious, takePrevious } from './linkOpen';
 import { loadLastSession, starterPresets } from './presets';
 import { StudioState, cloneState } from './state';
 
@@ -63,7 +63,10 @@ async function boot(): Promise<void> {
     const previous = takePrevious(localStorage);
     if (previous) panel.loadDesign(previous);
   };
-  if (linked) showLinkNotice(last !== null, goBack);
+  if (linked) {
+    markLinked(app.snapshot(), localStorage);
+    showLinkNotice(hasPrevious(localStorage), goBack);
+  }
 
   // A link pasted into a tab that is already open changes the hash without a reload.
   window.addEventListener('hashchange', async () => {
@@ -71,7 +74,8 @@ async function boot(): Promise<void> {
     if (!next) return;
     stashPrevious(app.snapshot(), localStorage);
     panel.loadDesign(next);
-    showLinkNotice(true, goBack);
+    markLinked(app.snapshot(), localStorage);
+    showLinkNotice(hasPrevious(localStorage), goBack);
   });
 
   // Expose for debugging / scripting from the console.

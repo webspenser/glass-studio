@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PREVIOUS_KEY, stashPrevious, takePrevious } from './linkOpen';
+import { PREVIOUS_KEY, hasPrevious, markLinked, stashPrevious, takePrevious } from './linkOpen';
 import { starterPresets } from './presets';
 import { StudioState, normalizeState } from './state';
 
@@ -37,7 +37,39 @@ describe('the previous design kept when a link opens', () => {
   });
 
   it('does not break the page when storage is full', () => {
-    const storage = { setItem: () => { throw new Error('full'); }, removeItem: () => {} };
+    const storage = { getItem: () => null, setItem: () => { throw new Error("full"); }, removeItem: () => {} };
     expect(() => stashPrevious(starterPresets()[0], storage)).not.toThrow();
+  });
+
+  it('is not displaced by a design that itself came from a link and was not edited', () => {
+    const storage = fakeStorage();
+    const mine = starterPresets()[2];
+    // The site records the linked design as it is shown, which is after loading it.
+    const linkA = normalizeState(starterPresets()[3]);
+    // A link opens over my work.
+    stashPrevious(mine, storage);
+    markLinked(linkA, storage);
+    // A second link opens while link A is still on screen, untouched.
+    stashPrevious(normalizeState(JSON.parse(JSON.stringify(linkA))), storage);
+    expect(hasPrevious(storage)).toBe(true);
+    expect(withoutIds(takePrevious(storage)!)).toEqual(withoutIds(normalizeState(mine)));
+  });
+
+  it('is replaced by a linked design once that design has been edited', () => {
+    const storage = fakeStorage();
+    const linkA = normalizeState(starterPresets()[3]);
+    stashPrevious(starterPresets()[2], storage);
+    markLinked(linkA, storage);
+    const edited = normalizeState(JSON.parse(JSON.stringify(linkA)));
+    edited.glass.slatWidth += 1;
+    stashPrevious(edited, storage);
+    expect(takePrevious(storage)!.glass.slatWidth).toBe(edited.glass.slatWidth);
+  });
+
+  it('keeps my work when a link opens with no session and the slot is in use by an untouched link', () => {
+    const storage = fakeStorage();
+    expect(hasPrevious(storage)).toBe(false);
+    stashPrevious(starterPresets()[1], storage);
+    expect(hasPrevious(storage)).toBe(true);
   });
 });
