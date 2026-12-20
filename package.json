@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "deploy": "npm run build && wrangler deploy",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mcp": "node mcp/src/index.ts"
   },
   "dependencies": {
     "mediabunny": "^1.66.8",

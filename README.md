@@ -114,6 +114,7 @@ The file name comes from **file pattern**. The tokens are `{preset}`, `{target}`
 - **Export current as JSON** or **Export all saved as JSON** downloads presets as a file. **Import JSON…** accepts one preset or an array of presets.
 - **Randomize** picks brand colours, shapes and glass settings within tasteful ranges. It keeps your crop and export settings.
 - Your last session is auto-saved and restored on reload.
+- **Copy link** puts a link to the current design on the clipboard. The whole design travels in the link's `#d=…` part, which browsers never send to a server. Opening the link shows that design; the design it replaces is kept, and the notice that appears offers **Go back to my previous design**.
 
 ### Adding a starter preset (shipped with the app)
 
@@ -133,6 +134,45 @@ A quicker way: set the scene up in the UI, click **Export current as JSON**, and
 ### Brand colours
 
 All brand hexes live in `src/brandTokens.ts`: Deep Cove (`#020A18`, `#041531`, `#051B3E`), Cove tints, Eucalyptus, Lumen (`#F4C542`, soft `#FFF1C7`), Paper, Sand, Ink and Alert red. Starter presets and **Randomize** read from that file, so update it there when the tokens change. Alert red is defined but not used in imagery.
+
+## Agent access (MCP server)
+
+`mcp/` holds a small [MCP](https://modelcontextprotocol.io) server that lets an agent such as Claude Code make Glass Studio images and video loops. It runs on your own machine: it opens the built app in headless Google Chrome and uses the same renderer and export code as the site, so a design rendered by an agent is the picture the site would export. Full-size files are written to disk; the agent gets back the file path, a link that opens the design on the site, and a small preview it can look at.
+
+### Set up
+
+```bash
+npm run build               # the server renders with dist/
+npm --prefix mcp install
+claude mcp add --scope user glass-studio -- node /absolute/path/to/glass-studio/mcp/src/index.ts
+```
+
+It needs Node 22.18 or newer (it runs the TypeScript directly) and Google Chrome. Run `npm run build` again after changing the app; the server says so in its results when the build is older than the source. `npm --prefix mcp run check-chrome` confirms Chrome can render and encode on this machine.
+
+Settings, as environment variables (add `--env NAME=value` before the `--` in `claude mcp add`):
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `GLASS_STUDIO_OUTPUT_DIR` | `~/Pictures/Glass Studio` | where images and videos go when a call names no folder |
+| `GLASS_STUDIO_PRESET_DIR` | `~/Documents/Glass Studio/presets` | the preset folder |
+| `GLASS_STUDIO_SITE_URL` | the live site | the site that links point at |
+
+### Tools
+
+- `glass_options` lists formats, quick looks, starter and saved presets, and a guide to every setting.
+- `glass_render` renders one to six designs as images.
+- `glass_render_video` renders one design as an MP4 loop (about twenty seconds for 8 s at 1920 × 1080).
+- `glass_link` makes a link from a design, or reads the design a link holds.
+- `glass_presets` lists, reads and saves presets in the preset folder.
+
+A design is described by a short request: where to start (a preset, a link, a quick look, or a whole design), a format, and only the settings to change. Each result carries a link; passing that link as the next request's start, with a few changes, is how an agent tweaks a design.
+
+### Moving designs between the agent and the site
+
+- **Links.** Every result has a link that opens the design on the site. **Copy link** on the site gives a link the agent can start from.
+- **Preset folder.** One design per `.json` file, the same file **Export current as JSON** writes, so exported files can be dropped into the folder and files in it open on the site with **Import JSON…**. Nothing is overwritten unless asked: images get a counter in their name, and saving over a preset needs `overwrite`.
+
+`npm --prefix mcp run acceptance` runs the end-to-end checks (same picture as the site, links both ways, presets, video, no leftover Chrome).
 
 ## How the rendering works
 
@@ -162,6 +202,7 @@ Tone mapping defaults to **none (brand-exact)**, so a flat brand colour comes ou
 
 ```
 index.html               canvas, overlay (crop + selection), panel container
+render.html              no-UI page the MCP server drives
 src/main.ts              boot
 src/app.ts               state owner, viewport, render scheduling, pointer/crop interaction
 src/state.ts             StudioState type, defaults, normalisation (= preset format)
@@ -172,8 +213,14 @@ src/export.ts            output size, file naming, encode + download
 src/motion.ts            looping motion model: state + moment of the loop -> frame to draw
 src/video.ts             MP4 export: frame-by-frame render, H.264 encode
 src/hdr.ts               Radiance .hdr loader
+src/format.ts            picking an output format (crop ratio + width)
+src/link.ts              design links: encode and decode
+src/linkOpen.ts          the design kept when a link replaces it
+src/render.ts            entry of the render page
+src/agent/               design requests, settings table and the render page's API
 src/ui/panel.ts          Tweakpane controls
 src/renderer/Renderer.ts passes, uniforms, tiled export
 src/renderer/gl.ts       WebGL2 helpers
 src/shaders/*.glsl       common, slats, env, background, glass, final
+mcp/                     MCP server: tools, Chrome session, files, preset folder
 ```
