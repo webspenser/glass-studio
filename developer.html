@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Developer settings: Fluted Glass Studio</title>
+  </head>
+  <body>
+    <main class="dev">
+      <p class="dev-back"><a href="./">← Back to the studio</a></p>
+      <h1>Developer settings</h1>
+      <p id="who" class="dev-muted">Checking who is signed in…</p>
+      <div id="problem" class="dev-problem" role="alert" hidden></div>
+
+      <section aria-labelledby="h-address">
+        <h2 id="h-address">MCP address</h2>
+        <div class="dev-copyline">
+          <code id="address"></code>
+          <button type="button" id="copy-address">Copy</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-tokens">
+        <h2 id="h-tokens">Access tokens</h2>
+        <form id="create" class="dev-create">
+          <label class="dev-hidden" for="token-name">Token name</label>
+          <input id="token-name" name="name" type="text" maxlength="60" autocomplete="off" placeholder="Where will this token be used? e.g. MediaPlex" required />
+          <button type="submit">Create token</button>
+        </form>
+
+        <div id="made" class="dev-made" hidden>
+          <div class="dev-copyline">
+            <code id="made-token"></code>
+            <button type="button" id="copy-token">Copy</button>
+          </div>
+          <p>Copy this token now. It will not be shown again.</p>
+        </div>
+
+        <div id="confirm" class="dev-confirm" role="alertdialog" aria-labelledby="confirm-text" hidden>
+          <p id="confirm-text"></p>
+          <button type="button" id="confirm-yes" class="dev-danger">Revoke</button>
+          <button type="button" id="confirm-no">Cancel</button>
+        </div>
+
+        <div class="dev-tablewrap">
+          <table>
+            <thead>
+              <tr><th scope="col">Name</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col"><span class="dev-hidden">Actions</span></th></tr>
+            </thead>
+            <tbody id="tokens"></tbody>
+          </table>
+        </div>
+        <p id="empty" class="dev-muted" hidden>No tokens yet.</p>
+        <p class="dev-muted">Each token can render 200 designs a day.</p>
+      </section>
+
+      <section aria-labelledby="h-connect">
+        <h2 id="h-connect">How to connect</h2>
+        <h3>Claude Code</h3>
+        <pre id="snippet-claude-code"></pre>
+        <h3>claude.ai</h3>
+        <pre id="snippet-claude-ai"></pre>
+        <h3>Anything else that speaks MCP over HTTP</h3>
+        <pre id="snippet-generic"></pre>
+      </section>
+    </main>
+    <script type="module" src="/src/developer.ts"></script>
+  </body>
+</html>

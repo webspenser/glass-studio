@@ -37,9 +37,15 @@ export async function handleAdmin(request: Request, env: Env, verify?: VerifyJwt
 
   if (DEVELOPER_PATHS.includes(pathname)) {
     if (method !== 'GET' && method !== 'HEAD') return wrongMethod('GET, HEAD');
+    // One address only, so the page's relative links to its script and styles resolve.
+    if (pathname !== '/developer') return plain('', 302, { Location: '/developer' });
     const page = await env.ASSETS.fetch(new Request(new URL('/developer', request.url), { method, headers: request.headers }));
     const headers = new Headers(page.headers);
     headers.set('Cache-Control', 'no-store');
+    // The page shows a token once, so it may not be framed or load anything from elsewhere.
+    headers.set('X-Frame-Options', 'DENY');
+    headers.set('Referrer-Policy', 'no-referrer');
+    headers.set('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     return new Response(page.body, { status: page.status, headers });
   }
 

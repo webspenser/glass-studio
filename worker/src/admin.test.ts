@@ -176,12 +176,21 @@ describe('the admin API', () => {
     expect((await handleAdmin(request('/developer', { jwt: null }), env, fakeVerify())).status).toBe(403);
     expect((await handleAdmin(request('/developer', { jwt: 'forged' }), env, fakeVerify())).status).toBe(403);
     expect(asked).toEqual([]);
-    for (const path of ['/developer', '/developer/', '/developer.html']) {
-      const res = await handleAdmin(request(path), env, fakeVerify());
-      expect(await res.text()).toBe('developer page');
-      expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const res = await handleAdmin(request('/developer'), env, fakeVerify());
+    expect(await res.text()).toBe('developer page');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    // The page shows a token once, so it may not be framed or load anything from elsewhere.
+    expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(res.headers.get('Content-Security-Policy')).toBe("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    expect(asked).toEqual(['/developer']);
+    // The other spellings go to the one address, so the page's relative links resolve.
+    for (const path of ['/developer/', '/developer.html']) {
+      const moved = await handleAdmin(request(path), env, fakeVerify());
+      expect(moved.status).toBe(302);
+      expect(moved.headers.get('Location')).toBe('/developer');
+      expect((await handleAdmin(request(path, { jwt: null }), env, fakeVerify())).status).toBe(403);
     }
-    expect(asked).toEqual(['/developer', '/developer', '/developer']);
+    expect(asked).toEqual(['/developer']);
   });
 
   it('admin answers are never cached', async () => {

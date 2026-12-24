@@ -19,7 +19,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: true,
-    // Two pages: the studio, and the no-UI render page the MCP server drives.
-    rollupOptions: { input: { main: 'index.html', render: 'render.html' } },
+    // Three pages: the studio, the no-UI render page the MCP servers drive,
+    // and the developer settings page (served only behind Cloudflare Access).
+    rollupOptions: { input: { main: 'index.html', render: 'render.html', developer: 'developer.html' } },
   },
 });

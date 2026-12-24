@@ -1,0 +1,65 @@
+/* The developer settings page. Same dark surface and type as the studio. */
+:root {
+  color-scheme: dark;
+  --ui-font: 'Red Hat Text', system-ui, -apple-system, sans-serif;
+  --dev-bg: #0b0d12;
+  --dev-surface: #12161f;
+  --dev-line: rgba(255, 255, 255, 0.12);
+  --dev-text: #e8eef6;
+  --dev-muted: rgba(232, 238, 246, 0.66);
+  --dev-accent: #f4c542;
+  --dev-danger: #ffb3b8;
+}
+* { box-sizing: border-box; }
+html { background: var(--dev-bg); }
+body { margin: 0; font: 400 15px/1.55 var(--ui-font); color: var(--dev-text); }
+
+.dev { max-width: 760px; margin: 0 auto; padding: 28px 20px 72px; }
+.dev h1 { font-size: 26px; line-height: 1.2; margin: 6px 0 4px; }
+.dev h2 { font-size: 17px; margin: 0 0 12px; }
+.dev h3 { font-size: 13px; font-weight: 600; color: var(--dev-muted); margin: 18px 0 6px; }
+.dev section { margin-top: 28px; padding: 20px; background: var(--dev-surface); border: 1px solid var(--dev-line); border-radius: 10px; }
+.dev a { color: var(--dev-text); }
+.dev-back { margin: 0; font-size: 13px; }
+.dev-muted { color: var(--dev-muted); margin: 10px 0 0; font-size: 13px; }
+.dev-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.dev code, .dev pre { font: 500 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.dev pre { margin: 0; padding: 12px 14px; background: var(--dev-bg); border: 1px solid var(--dev-line); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.dev button, .dev input { font: 500 14px/1.2 var(--ui-font); border-radius: 8px; min-height: 40px; }
+.dev button { padding: 0 14px; color: var(--dev-text); background: rgba(255, 255, 255, 0.08); border: 1px solid var(--dev-line); cursor: pointer; }
+.dev button:hover { background: rgba(255, 255, 255, 0.14); }
+.dev button[type='submit'] { background: var(--dev-accent); border-color: var(--dev-accent); color: #1a1400; font-weight: 600; }
+.dev button[type='submit']:hover { filter: brightness(1.08); }
+.dev button:disabled { opacity: 0.5; cursor: default; }
+.dev button.dev-danger { color: var(--dev-danger); border-color: rgba(255, 179, 184, 0.45); }
+.dev input { width: 100%; padding: 0 12px; color: var(--dev-text); background: var(--dev-bg); border: 1px solid var(--dev-line); }
+.dev input::placeholder { color: var(--dev-muted); }
+.dev :focus-visible { outline: 2px solid var(--dev-accent); outline-offset: 2px; }
+
+.dev-copyline { display: flex; gap: 10px; align-items: center; }
+.dev-copyline code { flex: 1; min-width: 0; padding: 10px 12px; background: var(--dev-bg); border: 1px solid var(--dev-line); border-radius: 8px; overflow-wrap: anywhere; }
+.dev-create { display: flex; gap: 10px; }
+.dev-create input { flex: 1; min-width: 0; }
+
+.dev-made, .dev-confirm, .dev-problem { margin-top: 14px; padding: 14px; border-radius: 8px; }
+.dev-made { background: rgba(244, 197, 66, 0.1); border: 1px solid rgba(244, 197, 66, 0.5); }
+.dev-made p { margin: 10px 0 0; font-size: 13px; }
+.dev-confirm { background: rgba(255, 179, 184, 0.08); border: 1px solid rgba(255, 179, 184, 0.45); }
+.dev-confirm p { margin: 0 0 12px; }
+.dev-confirm button + button { margin-left: 8px; }
+.dev-problem { background: #3b0d12; color: #ffd9dc; }
+
+.dev-tablewrap { margin-top: 16px; overflow-x: auto; }
+.dev table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dev th, .dev td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--dev-line); vertical-align: middle; }
+.dev th { font-size: 12px; font-weight: 600; color: var(--dev-muted); }
+.dev td:first-child { overflow-wrap: anywhere; }
+.dev td:last-child, .dev th:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+
+@media (max-width: 520px) {
+  .dev { padding: 20px 14px 56px; }
+  .dev section { padding: 16px 14px; }
+  .dev-create, .dev-copyline { flex-direction: column; align-items: stretch; }
+}
