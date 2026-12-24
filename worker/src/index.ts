@@ -1,4 +1,5 @@
 import type { Env } from './env.ts';
+import { serveFile } from './files.ts';
 import { isServerPath } from './routes.ts';
 
 /**
@@ -10,6 +11,10 @@ export default {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (!isServerPath(pathname)) return env.ASSETS.fetch(request);
+    if (pathname.startsWith('/files/')) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+      return serveFile(env.FILES, pathname);
+    }
     return new Response('Not found', { status: 404 });
   },
 };
