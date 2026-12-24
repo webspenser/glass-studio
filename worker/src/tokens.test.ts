@@ -88,6 +88,28 @@ describe('tokens', () => {
     expect((await listTokens(kv))[0].lastUsed).toBe(later(62).toISOString());
   });
 
+  it('checking a token never writes the record that authorizes it', async () => {
+    // A check that overlaps a revoke must not be able to write the token back.
+    const kv = spyKv();
+    const { token, record } = await createToken(kv, 'MediaPlex', NOW);
+    kv.puts.length = 0;
+    await checkToken(kv, token, later(1));
+    await checkToken(kv, token, later(120));
+    expect(kv.puts.length).toBeGreaterThan(0);
+    expect(kv.puts.filter((key) => key.startsWith('token:'))).toEqual([]);
+    await revokeToken(kv, record.id);
+    expect(await kv.dump()).not.toContain(record.id);
+  });
+
+  it('a last-used note left behind for a revoked token does not list or authorize it', async () => {
+    const kv = fakeKv();
+    const { token, record } = await createToken(kv, 'MediaPlex', NOW);
+    await revokeToken(kv, record.id);
+    await kv.put(`used:${record.id}`, later(5).toISOString());
+    expect(await checkToken(kv, token, later(6))).toBeNull();
+    expect(await listTokens(kv)).toEqual([]);
+  });
+
   it('tokens are listed newest first', async () => {
     const kv = fakeKv();
     await createToken(kv, 'First', NOW);

@@ -3,7 +3,11 @@ import type { Kv } from './env.ts';
 /**
  * Access tokens for the MCP endpoint. A token is shown once, when it is
  * made; only its SHA-256 is stored, so nothing here can give a token back.
- * Lookup is by that hash, so checking a token is one read.
+ * Lookup is by that hash.
+ *
+ * The record that authorizes a token is written once, when the token is
+ * made, and only ever deleted after that. "Last used" is kept under its own
+ * key, so a check that overlaps a revoke can never write the token back.
  */
 
 export interface TokenRecord {
@@ -16,6 +20,7 @@ export interface TokenRecord {
 
 export const MAX_TOKENS = 20;
 const PREFIX = 'token:';
+const USED_PREFIX = 'used:';
 const TOKEN_SHAPE = /^gs_[A-Za-z0-9_-]{43}$/;
 const ID_SHAPE = /^[0-9a-f]{12}$/;
 const HOUR_MS = 3_600_000;
@@ -29,20 +34,33 @@ function base64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function parseRecord(raw: string | null): TokenRecord | null {
+type Stored = Omit<TokenRecord, 'lastUsed'>;
+
+function parseStored(raw: string | null): Stored | null {
   if (!raw) return null;
   try {
-    const r = JSON.parse(raw) as Partial<TokenRecord>;
-    if (typeof r.id !== 'string' || typeof r.name !== 'string' || typeof r.created !== 'string') return null;
-    return { id: r.id, name: r.name, created: r.created, lastUsed: typeof r.lastUsed === 'string' ? r.lastUsed : null };
+    const r = JSON.parse(raw) as Partial<Stored>;
+    if (typeof r.id !== 'string' || !ID_SHAPE.test(r.id) || typeof r.name !== 'string' || typeof r.created !== 'string') return null;
+    return { id: r.id, name: r.name, created: r.created };
   } catch {
     return null;
   }
 }
 
+/** When the token was last used, or null. Anything that is not a date counts as never. */
+async function lastUsed(kv: Kv, id: string): Promise<string | null> {
+  const raw = await kv.get(USED_PREFIX + id);
+  return raw && !Number.isNaN(Date.parse(raw)) ? raw : null;
+}
+
 export async function listTokens(kv: Kv): Promise<TokenRecord[]> {
   const { keys } = await kv.list({ prefix: PREFIX });
-  const records = await Promise.all(keys.map(async (k) => parseRecord(await kv.get(k.name))));
+  const records = await Promise.all(
+    keys.map(async (k): Promise<TokenRecord | null> => {
+      const stored = parseStored(await kv.get(k.name));
+      return stored && { ...stored, lastUsed: await lastUsed(kv, stored.id) };
+    }),
+  );
   return records.filter((r): r is TokenRecord => r !== null).sort((a, b) => b.created.localeCompare(a.created));
 }
 
@@ -53,9 +71,9 @@ export async function createToken(kv: Kv, name: string, now: Date): Promise<{ to
   if (keys.length >= MAX_TOKENS) throw new Error(`There are already ${MAX_TOKENS} tokens. Revoke one first.`);
   const token = `gs_${base64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
   const hash = await sha256Hex(token);
-  const record: TokenRecord = { id: hash.slice(0, 12), name: trimmed, created: now.toISOString(), lastUsed: null };
-  await kv.put(PREFIX + hash, JSON.stringify(record));
-  return { token, record };
+  const stored: Stored = { id: hash.slice(0, 12), name: trimmed, created: now.toISOString() };
+  await kv.put(PREFIX + hash, JSON.stringify(stored));
+  return { token, record: { ...stored, lastUsed: null } };
 }
 
 /** The token of an "Authorization: Bearer <token>" header. Nothing else is read. */
@@ -66,20 +84,21 @@ export function bearerOf(request: Request): string | null {
 
 export async function checkToken(kv: Kv, bearer: string | null, now: Date): Promise<TokenRecord | null> {
   if (!bearer || !TOKEN_SHAPE.test(bearer)) return null;
-  const key = PREFIX + (await sha256Hex(bearer));
-  const record = parseRecord(await kv.get(key));
-  if (!record) return null;
+  const stored = parseStored(await kv.get(PREFIX + (await sha256Hex(bearer))));
+  if (!stored) return null;
+  let used = await lastUsed(kv, stored.id);
   // Written at most once an hour, so a busy token does not write on every call.
-  if (!record.lastUsed || now.getTime() - Date.parse(record.lastUsed) > HOUR_MS) {
-    record.lastUsed = now.toISOString();
-    await kv.put(key, JSON.stringify(record));
+  if (!used || now.getTime() - Date.parse(used) > HOUR_MS) {
+    used = now.toISOString();
+    await kv.put(USED_PREFIX + stored.id, used);
   }
-  return record;
+  return { ...stored, lastUsed: used };
 }
 
 export async function revokeToken(kv: Kv, id: string): Promise<boolean> {
   if (typeof id !== 'string' || !ID_SHAPE.test(id)) return false;
   const { keys } = await kv.list({ prefix: PREFIX + id });
   await Promise.all(keys.map((k) => kv.delete(k.name)));
+  await kv.delete(USED_PREFIX + id);
   return keys.length > 0;
 }
