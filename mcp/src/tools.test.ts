@@ -60,6 +60,15 @@ describe('tools', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_presets', 'glass_render', 'glass_render_video']);
   });
+
+  it('the design input matches the shared schema', async () => {
+    const { client } = await setup();
+    const { tools } = await client.listTools();
+    const render = tools.find((t) => t.name === 'glass_render')!;
+    const items = (render.inputSchema as unknown as { properties: { designs: { items: unknown } } }).properties.designs.items;
+    const shared = JSON.parse(await readFile(new URL('../../shared/design.schema.json', import.meta.url), 'utf8'));
+    expect(items).toEqual(shared);
+  });
 });
 
 describe('glass_options', () => {

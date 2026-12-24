@@ -1,12 +1,13 @@
 import { exportImage } from '../export';
 import { designLink, readDesignLink } from '../link';
-import { GROUNDS, LIGHTS, SCENES } from '../looks';
-import { starterPresets } from '../presets';
 import type { Renderer } from '../renderer/Renderer';
-import { ExportFormat, FORMATS, StudioState, VIDEO_FPS, cloneState } from '../state';
+import { ExportFormat, StudioState, VIDEO_FPS, cloneState } from '../state';
 import { exportVideo } from '../video';
 import { DesignRequest, resolveRequest } from './request';
-import { settingsGuide } from './settings';
+import { type Options, options } from './options';
+
+export { options };
+export type { Options };
 
 /**
  * What the render page offers the MCP server. The server calls these through
@@ -19,16 +20,6 @@ const PREVIEW_PIXELS: Record<Exclude<PreviewSize, 'none'>, number> = { small: 38
 const PREVIEW_QUALITY = 0.8;
 
 type Saved = Record<string, unknown>;
-
-export interface Options {
-  grounds: { id: string; label: string }[];
-  lights: { id: string; label: string }[];
-  scenes: { id: string; label: string }[];
-  formats: { id: string; label: string; w: number; h: number }[];
-  starters: string[];
-  saved: string[];
-  guide: string;
-}
 
 export interface ImageResult {
   name: string;
@@ -69,19 +60,6 @@ export interface GlassStudioApi {
 export function previewSize(w: number, h: number, longest: number): { w: number; h: number } {
   const scale = Math.min(1, longest / Math.max(w, h));
   return { w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) };
-}
-
-export function options(savedNames: string[]): Options {
-  const labelled = (table: Record<string, { label: string }>) => Object.entries(table).map(([id, v]) => ({ id, label: v.label }));
-  return {
-    grounds: labelled(GROUNDS),
-    lights: labelled(LIGHTS),
-    scenes: Object.entries(SCENES).map(([id, label]) => ({ id, label })),
-    formats: FORMATS.map((f) => ({ id: f.id, label: f.label, w: f.w, h: f.h })),
-    starters: starterPresets().map((p) => p.name),
-    saved: savedNames,
-    guide: settingsGuide(),
-  };
 }
 
 function blobToBase64(blob: Blob): Promise<string> {

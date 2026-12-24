@@ -1,0 +1,119 @@
+{
+  "type": "object",
+  "properties": {
+    "start": {
+      "description": "Where the design starts. Default: the first starter preset.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string",
+              "description": "Name of a saved or starter preset"
+            }
+          },
+          "required": [
+            "preset"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "link": {
+              "type": "string",
+              "description": "A Glass Studio link, e.g. the link from an earlier result"
+            }
+          },
+          "required": [
+            "link"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "look": {
+              "type": "object",
+              "properties": {
+                "ground": {
+                  "type": "string"
+                },
+                "light": {
+                  "type": "string"
+                },
+                "scene": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ground",
+                "light",
+                "scene"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "look"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {},
+              "description": "A whole design as JSON"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "format": {
+      "description": "A format id from glass_options (post, banner, hero, cover, story, og) or a custom pixel size",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "changes": {
+      "description": "Only the settings to change, nested by group, e.g. {\"glass\":{\"slatWidth\":30}}. \"shapes\" replaces the whole list. See the guide in glass_options.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "name": {
+      "description": "Name of the design; used in file names",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}
