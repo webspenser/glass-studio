@@ -19,6 +19,7 @@
     "@cloudflare/playwright": "^1.5.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "agents": "^0.38.1",
+    "jose": "^6.3.1",
     "zod": "^4.6.7"
   }
 }

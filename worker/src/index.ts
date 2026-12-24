@@ -1,3 +1,4 @@
+import { handleAdmin } from './admin.ts';
 import type { Env } from './env.ts';
 import { serveFile } from './files.ts';
 import { handleMcp } from './mcp.ts';
@@ -23,6 +24,7 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
       return serveFile(env.FILES, pathname);
     }
-    return new Response('Not found', { status: 404 });
+    // Everything left is the developer page or its API, all behind Cloudflare Access.
+    return handleAdmin(request, env);
   },
 };
