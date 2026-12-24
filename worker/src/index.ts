@@ -1,5 +1,6 @@
 import type { Env } from './env.ts';
 import { serveFile } from './files.ts';
+import { handleMcp, stagingAuthorize } from './mcp.ts';
 import { isServerPath } from './routes.ts';
 
 /**
@@ -8,9 +9,10 @@ import { isServerPath } from './routes.ts';
  * anything that could fail is touched.
  */
 export default {
-  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (!isServerPath(pathname)) return env.ASSETS.fetch(request);
+    if (pathname === '/mcp') return handleMcp(request, env, ctx, stagingAuthorize(env));
     if (pathname.startsWith('/files/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
       return serveFile(env.FILES, pathname);
