@@ -239,7 +239,7 @@ The Worker's code is in `worker/` and has its own dependencies, so a dashboard b
 
 `npm run deploy:staging` deploys to a separate Worker, `glass-studio-staging`, with its own storage. Try changes there first.
 
-The Worker needs a KV namespace (`KV`: tokens and cloud presets), an R2 bucket (`FILES`: rendered files, with a 30-day lifecycle rule), a Browser Run binding (`BROWSER`), and a Durable Object (`COUNTER`: the daily count per token). Until the storage bindings exist, the server paths answer `503` and the site is unaffected.
+The Worker needs a KV namespace (`KV`: tokens), an R2 bucket (`FILES`: rendered files, with a 30-day lifecycle rule), a Browser Run binding (`BROWSER`), and two Durable Objects (`COUNTER`: the daily count per token; `LIBRARY`: the cloud presets, so a preset saved a moment ago is there for the next call). Until the storage bindings exist, the server paths answer `503` and the site is unaffected.
 
 ### Tests
 

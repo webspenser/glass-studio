@@ -18,9 +18,17 @@
     "run_worker_first": ["/mcp", "/files/*", "/api/*", "/developer", "/developer/*", "/developer.html"]
   },
   "browser": { "binding": "BROWSER" },
-  // One counter per access token, for the daily design limit.
-  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "DesignCounter" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DesignCounter"] }],
+  // One counter per access token, for the daily design limit, and the cloud preset library.
+  "durable_objects": {
+    "bindings": [
+      { "name": "COUNTER", "class_name": "DesignCounter" },
+      { "name": "LIBRARY", "class_name": "PresetLibrary" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DesignCounter"] },
+    { "tag": "v2", "new_sqlite_classes": ["PresetLibrary"] }
+  ],
   "env": {
     // Where the hosted server is tried out before it goes live.
     "staging": {
@@ -35,7 +43,12 @@
         "run_worker_first": ["/mcp", "/files/*", "/api/*", "/developer", "/developer/*", "/developer.html"]
       },
       "browser": { "binding": "BROWSER" },
-      "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "DesignCounter" }] },
+      "durable_objects": {
+        "bindings": [
+          { "name": "COUNTER", "class_name": "DesignCounter" },
+          { "name": "LIBRARY", "class_name": "PresetLibrary" }
+        ]
+      },
       "kv_namespaces": [{ "binding": "KV", "id": "41651ea35cd44a47b7c0c1462efd7a68" }],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-staging-files" }],
       // Cloudflare Access, which guards the developer page. Neither value is a secret.

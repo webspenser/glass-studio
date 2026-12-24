@@ -25,14 +25,14 @@ describe('the site', () => {
   });
 
   it('a site path still works when every server binding is broken', async () => {
-    const env = fakeEnv({ KV: broken(), FILES: broken(), BROWSER: broken(), COUNTER: broken() });
+    const env = fakeEnv({ KV: broken(), FILES: broken(), BROWSER: broken(), COUNTER: broken(), LIBRARY: broken() });
     expect(await (await get('/', env)).text()).toBe('site');
     expect(await (await get('/render', env)).text()).toBe('site');
   });
 
   it('a Worker deployed before its storage exists says so, and still serves the site', async () => {
     // Production gets its KV and R2 bindings last; until then the server paths must not crash.
-    const env = fakeEnv({ KV: undefined, FILES: undefined, COUNTER: undefined } as never);
+    const env = fakeEnv({ KV: undefined, FILES: undefined, COUNTER: undefined, LIBRARY: undefined } as never);
     for (const path of ['/mcp', '/files/AAAAAAAAAAAAAAAAAAAAAA/a.png', '/api/admin/me', '/developer']) {
       const res = await get(path, env);
       expect(res.status, path).toBe(503);

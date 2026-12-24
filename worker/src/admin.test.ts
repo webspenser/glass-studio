@@ -227,7 +227,7 @@ describe('the preset API', () => {
     expect((await handleAdmin(request('/api/admin/presets/nothing'), env, fakeVerify())).status).toBe(404);
     expect((await handleAdmin(request('/api/admin/presets/blog-cover', { method: 'DELETE' }), env, fakeVerify())).status).toBe(204);
     expect((await handleAdmin(request('/api/admin/presets/blog-cover', { method: 'DELETE' }), env, fakeVerify())).status).toBe(404);
-    expect(await loadPresets(env.KV)).toEqual({});
+    expect(await loadPresets(env.LIBRARY)).toEqual({});
     // And none of it without Access.
     for (const [path, options] of [['/api/admin/presets', {}], ['/api/admin/presets/x', {}], ['/api/admin/presets/x', { method: 'DELETE' }]] as [string, Options][]) {
       expect((await handleAdmin(request(path, { ...options, jwt: null }), env, fakeVerify())).status).toBe(403);
@@ -242,14 +242,14 @@ describe('the preset API', () => {
     expect(again.status).toBe(400);
     expect(await again.json()).toEqual({ error: 'A preset named "A" already exists. Pass overwrite to replace it.' });
     expect((await put(env, 'a', { state: state('A', 50), overwrite: true })).status).toBe(204);
-    expect(((await loadPresets(env.KV)).A as { glass: { slatWidth: number } }).glass.slatWidth).toBe(50);
+    expect(((await loadPresets(env.LIBRARY)).A as { glass: { slatWidth: number } }).glass.slatWidth).toBe(50);
   });
 
   it('a write whose address and name disagree, or with no design, is 400', async () => {
     const env = configured();
     expect((await put(env, 'other', { state: state('Blog Cover') })).status).toBe(400);
     for (const body of [{}, { state: null }, { state: 'text' }, { state: [] }, { state: { name: 5 } }, null]) expect((await put(env, 'x', body)).status, JSON.stringify(body)).toBe(400);
-    expect(await loadPresets(env.KV)).toEqual({});
+    expect(await loadPresets(env.LIBRARY)).toEqual({});
   });
 
   it('a write without the custom header changes nothing', async () => {
@@ -258,6 +258,6 @@ describe('the preset API', () => {
     expect((await put(env, 'a', { state: state('A') }, { headers: { Origin: 'https://evil.test' } })).status).toBe(403);
     await put(env, 'a', { state: state('A') });
     expect((await handleAdmin(request('/api/admin/presets/a', { method: 'DELETE', headers: { 'X-Glass-Studio': '' } }), env, fakeVerify())).status).toBe(403);
-    expect(Object.keys(await loadPresets(env.KV))).toEqual(['A']);
+    expect(Object.keys(await loadPresets(env.LIBRARY))).toEqual(['A']);
   });
 });

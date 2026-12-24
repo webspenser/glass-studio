@@ -6,6 +6,7 @@ import { isServerPath } from './routes.ts';
 
 // The Durable Object class must be exported from the Worker's entry.
 export { DesignCounter } from './limits.ts';
+export { PresetLibrary } from './presets.ts';
 import { bearerOf, checkToken } from './tokens.ts';
 
 /**
@@ -18,7 +19,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (!isServerPath(pathname)) return env.ASSETS.fetch(request);
     // Deployed before its storage was created: say so rather than fail part-way.
-    if (!env.KV || !env.FILES || !env.COUNTER) return new Response('The hosted server is not set up here yet.', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    if (!env.KV || !env.FILES || !env.COUNTER || !env.LIBRARY) return new Response('The hosted server is not set up here yet.', { status: 503, headers: { 'Cache-Control': 'no-store' } });
     if (pathname === '/mcp') {
       return handleMcp(request, env, ctx, async (r) => {
         const token = await checkToken(env.KV, bearerOf(r), new Date());

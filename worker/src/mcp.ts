@@ -27,8 +27,8 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
         origin,
         renderer: labRenderer(env.BROWSER),
         bucket: env.FILES,
-        saved: () => loadPresets(env.KV),
-        savePreset: (state, overwrite) => savePreset(env.KV, state, overwrite),
+        saved: () => loadPresets(env.LIBRARY),
+        savePreset: (state, overwrite) => savePreset(env.LIBRARY, state, overwrite),
         spend: (n) => spend(env.COUNTER, who.tokenId, n, new Date()),
       });
       return server;

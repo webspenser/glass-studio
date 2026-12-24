@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { RenderStopped } from './renderer.ts';
 import type { Rendered } from './renderer.ts';
 import { loadPresets, savePreset } from './presets.ts';
-import { fakeBucket, fakeKv, fakeRendered, fakeRenderer } from './testing.ts';
+import { fakeBucket, fakeLibrary, fakeRendered, fakeRenderer } from './testing.ts';
 import { registerHostedTools } from './tools.ts';
 
 type Block = { type: string; text?: string; data?: string; mimeType?: string };
@@ -26,7 +26,7 @@ async function setup(over: { script?: (req: unknown, n: number) => Rendered | Er
       return { ok: true };
     });
   const server = new McpServer({ name: 'glass-studio', version: 'test' });
-  const kv = fakeKv();
+  const kv = fakeLibrary();
   registerHostedTools(server, { origin: ORIGIN, renderer, bucket, saved: () => loadPresets(kv), savePreset: (state, overwrite) => savePreset(kv, state, overwrite), spend });
   const client = new Client({ name: 'test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();

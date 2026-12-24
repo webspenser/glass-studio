@@ -4,6 +4,7 @@
  */
 
 import type { CounterNamespace } from './limits.ts';
+import type { LibraryNamespace } from './presets.ts';
 
 export interface Kv {
   get(key: string): Promise<string | null>;
@@ -24,6 +25,8 @@ export interface Env {
   BROWSER: unknown;
   /** One design counter per token (a Durable Object). */
   COUNTER: CounterNamespace;
+  /** The cloud preset library (one Durable Object). */
+  LIBRARY: LibraryNamespace;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
 }

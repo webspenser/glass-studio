@@ -75,7 +75,7 @@ export async function handleAdmin(request: Request, env: Env, verify?: VerifyJwt
 
   if (pathname === '/api/admin/presets') {
     if (method !== 'GET') return wrongMethod('GET');
-    return json({ names: Object.keys(await loadPresets(env.KV)) });
+    return json({ names: Object.keys(await loadPresets(env.LIBRARY)) });
   }
 
   const presetKey = /^\/api\/admin\/presets\/([^/]+)$/.exec(pathname);
@@ -88,17 +88,17 @@ export async function handleAdmin(request: Request, env: Env, verify?: VerifyJwt
       return notFound();
     }
     if (method === 'GET') {
-      const preset = await getPreset(env.KV, name);
+      const preset = await getPreset(env.LIBRARY, name);
       return preset ? json(preset) : notFound();
     }
-    if (method === 'DELETE') return (await deletePreset(env.KV, name)) ? done() : notFound();
+    if (method === 'DELETE') return (await deletePreset(env.LIBRARY, name)) ? done() : notFound();
     if (method !== 'PUT') return wrongMethod('GET, PUT, DELETE');
     const body = (await readJson(request)) as { state?: unknown; overwrite?: unknown } | null | undefined;
     const state = body?.state as { name?: unknown } | null | undefined;
     try {
       if (!state || typeof state !== 'object' || Array.isArray(state) || typeof state.name !== 'string') throw new Error('Give the design to save, with its name.');
       if (slugName(state.name) !== slugName(name)) throw new Error('The design’s name does not match the address it was sent to.');
-      await savePreset(env.KV, state as { name: string }, body?.overwrite === true);
+      await savePreset(env.LIBRARY, state as { name: string }, body?.overwrite === true);
       return done();
     } catch (e) {
       return json({ error: message(e) }, 400);
