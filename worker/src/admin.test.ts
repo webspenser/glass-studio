@@ -4,6 +4,8 @@ import { handleAdmin } from './admin.ts';
 import type { Env } from './env.ts';
 import worker from './index.ts';
 import { fakeEnv } from './testing.ts';
+import { defaultState } from '../../src/state';
+import { loadPresets } from './presets.ts';
 import { listTokens } from './tokens.ts';
 
 const ORIGIN = 'https://glass.test';
@@ -203,5 +205,59 @@ describe('the admin API', () => {
       await handleAdmin(request('/api/admin/me', { jwt: null }), env, fakeVerify()),
     ];
     for (const res of answers) expect(res.headers.get('Cache-Control'), String(res.status)).toBe('no-store');
+  });
+});
+
+describe('the preset API', () => {
+  const state = (name: string, slatWidth = 20) => ({ ...defaultState(), name, glass: { ...defaultState().glass, slatWidth } });
+  const put = (env: Env, slug: string, body: unknown, options: Options = {}) => handleAdmin(request(`/api/admin/presets/${slug}`, { method: 'PUT', body, ...options }), env, fakeVerify());
+
+  it('presets list, read, write and delete behind Access', async () => {
+    const env = configured();
+    expect((await put(env, 'blog-cover', { state: state('Blog Cover', 31) })).status).toBe(204);
+    const listed = await handleAdmin(request('/api/admin/presets'), env, fakeVerify());
+    expect(await listed.json()).toEqual({ names: ['Blog Cover'] });
+    expect(listed.headers.get('Cache-Control')).toBe('no-store');
+    // Read by slug or by the name itself.
+    for (const key of ['blog-cover', encodeURIComponent('Blog Cover')]) {
+      const read = await handleAdmin(request(`/api/admin/presets/${key}`), env, fakeVerify());
+      expect(read.status).toBe(200);
+      expect(((await read.json()) as { name: string; glass: { slatWidth: number } }).glass.slatWidth).toBe(31);
+    }
+    expect((await handleAdmin(request('/api/admin/presets/nothing'), env, fakeVerify())).status).toBe(404);
+    expect((await handleAdmin(request('/api/admin/presets/blog-cover', { method: 'DELETE' }), env, fakeVerify())).status).toBe(204);
+    expect((await handleAdmin(request('/api/admin/presets/blog-cover', { method: 'DELETE' }), env, fakeVerify())).status).toBe(404);
+    expect(await loadPresets(env.KV)).toEqual({});
+    // And none of it without Access.
+    for (const [path, options] of [['/api/admin/presets', {}], ['/api/admin/presets/x', {}], ['/api/admin/presets/x', { method: 'DELETE' }]] as [string, Options][]) {
+      expect((await handleAdmin(request(path, { ...options, jwt: null }), env, fakeVerify())).status).toBe(403);
+    }
+    expect((await put(env, 'x', { state: state('x') }, { jwt: null })).status).toBe(403);
+  });
+
+  it('a second write needs overwrite, and says why', async () => {
+    const env = configured();
+    await put(env, 'a', { state: state('A', 10) });
+    const again = await put(env, 'a', { state: state('A', 50) });
+    expect(again.status).toBe(400);
+    expect(await again.json()).toEqual({ error: 'A preset named "A" already exists. Pass overwrite to replace it.' });
+    expect((await put(env, 'a', { state: state('A', 50), overwrite: true })).status).toBe(204);
+    expect(((await loadPresets(env.KV)).A as { glass: { slatWidth: number } }).glass.slatWidth).toBe(50);
+  });
+
+  it('a write whose address and name disagree, or with no design, is 400', async () => {
+    const env = configured();
+    expect((await put(env, 'other', { state: state('Blog Cover') })).status).toBe(400);
+    for (const body of [{}, { state: null }, { state: 'text' }, { state: [] }, { state: { name: 5 } }, null]) expect((await put(env, 'x', body)).status, JSON.stringify(body)).toBe(400);
+    expect(await loadPresets(env.KV)).toEqual({});
+  });
+
+  it('a write without the custom header changes nothing', async () => {
+    const env = configured();
+    expect((await put(env, 'a', { state: state('A') }, { headers: { 'X-Glass-Studio': '' } })).status).toBe(403);
+    expect((await put(env, 'a', { state: state('A') }, { headers: { Origin: 'https://evil.test' } })).status).toBe(403);
+    await put(env, 'a', { state: state('A') });
+    expect((await handleAdmin(request('/api/admin/presets/a', { method: 'DELETE', headers: { 'X-Glass-Studio': '' } }), env, fakeVerify())).status).toBe(403);
+    expect(Object.keys(await loadPresets(env.KV))).toEqual(['A']);
   });
 });

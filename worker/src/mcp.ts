@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { createMcpHandler } from 'agents/mcp/server';
 import type { Env } from './env.ts';
 import { spend } from './limits.ts';
+import { loadPresets, savePreset } from './presets.ts';
 import { labRenderer } from './renderer.ts';
 import { registerHostedTools } from './tools.ts';
 
@@ -26,7 +27,8 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
         origin,
         renderer: labRenderer(env.BROWSER),
         bucket: env.FILES,
-        saved: async () => ({}),
+        saved: () => loadPresets(env.KV),
+        savePreset: (state, overwrite) => savePreset(env.KV, state, overwrite),
         spend: (n) => spend(env.COUNTER, who.tokenId, n, new Date()),
       });
       return server;

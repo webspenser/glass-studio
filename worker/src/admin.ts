@@ -1,6 +1,7 @@
 import { guardMutation, requireAccess } from './access.ts';
 import type { VerifyJwt } from './access.ts';
 import type { Env } from './env.ts';
+import { deletePreset, getPreset, loadPresets, savePreset, slugName } from './presets.ts';
 import { createToken, listTokens, revokeToken } from './tokens.ts';
 
 /**
@@ -12,6 +13,7 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 const plain = (text: string, status: number, headers: Record<string, string> = {}): Response =>
   new Response(text, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 const notFound = () => plain('Not found', 404);
+const done = () => new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
 const wrongMethod = (allow: string) => plain('Method not allowed', 405, { Allow: allow });
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -68,7 +70,39 @@ export async function handleAdmin(request: Request, env: Env, verify?: VerifyJwt
   const tokenId = /^\/api\/admin\/tokens\/([^/]+)$/.exec(pathname);
   if (tokenId) {
     if (method !== 'DELETE') return wrongMethod('DELETE');
-    return (await revokeToken(env.KV, tokenId[1])) ? new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } }) : notFound();
+    return (await revokeToken(env.KV, tokenId[1])) ? done() : notFound();
+  }
+
+  if (pathname === '/api/admin/presets') {
+    if (method !== 'GET') return wrongMethod('GET');
+    return json({ names: Object.keys(await loadPresets(env.KV)) });
+  }
+
+  const presetKey = /^\/api\/admin\/presets\/([^/]+)$/.exec(pathname);
+  if (presetKey) {
+    // The last part of the address is a preset's name or its slug; both name the same preset.
+    let name: string;
+    try {
+      name = decodeURIComponent(presetKey[1]);
+    } catch {
+      return notFound();
+    }
+    if (method === 'GET') {
+      const preset = await getPreset(env.KV, name);
+      return preset ? json(preset) : notFound();
+    }
+    if (method === 'DELETE') return (await deletePreset(env.KV, name)) ? done() : notFound();
+    if (method !== 'PUT') return wrongMethod('GET, PUT, DELETE');
+    const body = (await readJson(request)) as { state?: unknown; overwrite?: unknown } | null | undefined;
+    const state = body?.state as { name?: unknown } | null | undefined;
+    try {
+      if (!state || typeof state !== 'object' || Array.isArray(state) || typeof state.name !== 'string') throw new Error('Give the design to save, with its name.');
+      if (slugName(state.name) !== slugName(name)) throw new Error('The design’s name does not match the address it was sent to.');
+      await savePreset(env.KV, state as { name: string }, body?.overwrite === true);
+      return done();
+    } catch (e) {
+      return json({ error: message(e) }, 400);
+    }
   }
 
   return notFound();

@@ -32,6 +32,8 @@ export interface HostedDeps {
   bucket: Bucket;
   /** The cloud preset library, by name. */
   saved(): Promise<Record<string, unknown>>;
+  /** Store a design in the cloud preset library under its name. */
+  savePreset(state: { name: string }, overwrite: boolean): Promise<void>;
   /** Count n designs against the caller's daily limit. */
   spend(n: number): Promise<Spent>;
 }
@@ -68,11 +70,14 @@ const design = z
   })
   .strict();
 
+const PRESETS_DESCRIPTION =
+  'The cloud library holds named designs, shared with the Cloud library panel on the Glass Studio site. action "list" names them; "get" returns one design as JSON; "save" stores a design request under a name (pass overwrite to replace an existing one).';
+
 const RENDER_DESCRIPTION =
   'Render one to three designs as images. Each full-size file is stored for 30 days; the result gives its download link, a link that opens the same design on the Glass Studio site, and a small preview to look at. To tweak a result, send a new design whose start is { link: <that link> } plus the changes. Rendering runs in the cloud without a GPU: allow about 10 seconds for a link preview, 25 for a web hero or story, 45 for cover art.';
 
 export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
-  const { origin, renderer, bucket, saved, spend } = deps;
+  const { origin, renderer, bucket, saved, savePreset, spend } = deps;
   const siteUrl = `${origin}/`;
 
   server.registerTool('glass_options', { title: TEXT.options.title, description: TEXT.options.description, inputSchema: z.object({}) }, async (): Promise<ToolResult> => {
@@ -142,6 +147,41 @@ export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
         if (args.link !== undefined) return { content: [text(JSON.stringify(await readDesignLink(args.link), null, 2))] };
         const { state, notes } = await resolveRequest(args.design as DesignRequest, await saved());
         return { content: [text(linkLines({ link: await designLink(state, siteUrl), notes }).join('\n'))] };
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'glass_presets',
+    {
+      title: 'Glass Studio: cloud library',
+      description: PRESETS_DESCRIPTION,
+      inputSchema: z.object({
+        action: z.enum(['list', 'get', 'save']),
+        name: z.string().optional().describe(TEXT.presets.name),
+        design: design.optional().describe(TEXT.presets.design),
+        overwrite: z.boolean().optional().describe(TEXT.presets.overwrite),
+      }),
+    },
+    async (args): Promise<ToolResult> => {
+      try {
+        const presets = await saved();
+        if (args.action === 'list') {
+          const names = Object.keys(presets);
+          return { content: [text(['Cloud library', names.length ? `Saved presets: ${names.join('; ')}` : 'No saved presets yet.'].join('\n'))] };
+        }
+        const name = args.name?.trim();
+        if (!name) throw new Error('Give the preset "name".');
+        if (args.action === 'get') {
+          const { state } = await resolveRequest({ start: { preset: name } }, presets);
+          return { content: [text(JSON.stringify(state, null, 2))] };
+        }
+        if (args.design === undefined) throw new Error('Give the "design" to save.');
+        const { state, notes } = await resolveRequest({ ...(args.design as DesignRequest), name }, presets);
+        await savePreset({ ...state, name }, args.overwrite === true);
+        return { content: [text([`Saved preset "${name}" to the cloud library.`, ...linkLines({ link: await designLink(state, siteUrl), notes })].join('\n'))] };
       } catch (e) {
         return failed(e);
       }

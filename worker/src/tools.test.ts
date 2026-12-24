@@ -4,7 +4,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { describe, expect, it } from 'vitest';
 import { RenderStopped } from './renderer.ts';
 import type { Rendered } from './renderer.ts';
-import { fakeBucket, fakeRendered, fakeRenderer } from './testing.ts';
+import { loadPresets, savePreset } from './presets.ts';
+import { fakeBucket, fakeKv, fakeRendered, fakeRenderer } from './testing.ts';
 import { registerHostedTools } from './tools.ts';
 
 type Block = { type: string; text?: string; data?: string; mimeType?: string };
@@ -25,23 +26,24 @@ async function setup(over: { script?: (req: unknown, n: number) => Rendered | Er
       return { ok: true };
     });
   const server = new McpServer({ name: 'glass-studio', version: 'test' });
-  registerHostedTools(server, { origin: ORIGIN, renderer, bucket, saved: async () => ({}), spend });
+  const kv = fakeKv();
+  registerHostedTools(server, { origin: ORIGIN, renderer, bucket, saved: () => loadPresets(kv), savePreset: (state, overwrite) => savePreset(kv, state, overwrite), spend });
   const client = new Client({ name: 'test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(b);
   await client.connect(a);
   const call = async (name: string, args: Record<string, unknown> = {}) => (await client.callTool({ name, arguments: args })) as unknown as Result;
-  return { renderer, bucket, client, call, spent };
+  return { renderer, bucket, client, call, spent, kv };
 }
 
 const texts = (r: Result) => r.content.filter((b) => b.type === 'text').map((b) => b.text!);
 const images = (r: Result) => r.content.filter((b) => b.type === 'image');
 
 describe('the hosted tools', () => {
-  it('the tool list is options, render, link', async () => {
+  it('the tool list now has presets', async () => {
     const { client } = await setup();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_render']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_presets', 'glass_render']);
   });
 
   it('the design input matches the shared schema', async () => {
@@ -206,5 +208,57 @@ describe('glass_render', () => {
     const { call } = await setup();
     const r = await call('glass_render', { designs: [{}], preview: 'none' });
     expect(images(r)).toHaveLength(0);
+  });
+});
+
+describe('glass_presets', () => {
+  it('save then get returns the same design', async () => {
+    const { call } = await setup();
+    const saved = await call('glass_presets', { action: 'save', name: 'Blog Cover', design: { name: 'ignored', format: 'og', changes: { glass: { slatWidth: 41 } } } });
+    expect(saved.isError).toBeFalsy();
+    expect(texts(saved)[0]).toMatch(/^Saved preset "Blog Cover" to the cloud library\.\nOpen on the site: https:\/\/example\.test\/#d=1\./);
+    expect(texts(await call('glass_presets', { action: 'list' }))[0]).toBe('Cloud library\nSaved presets: Blog Cover');
+    const got = JSON.parse(texts(await call('glass_presets', { action: 'get', name: 'Blog Cover' }))[0]);
+    expect(got.name).toBe('Blog Cover');
+    expect(got.glass.slatWidth).toBe(41);
+    expect(got.crop.target).toBe('og');
+  });
+
+  it('an empty library says so', async () => {
+    const { call } = await setup();
+    expect(texts(await call('glass_presets', { action: 'list' }))[0]).toBe('Cloud library\nNo saved presets yet.');
+  });
+
+  it('save without overwrite onto an existing name fails with the reason', async () => {
+    const { call } = await setup();
+    await call('glass_presets', { action: 'save', name: 'A', design: {} });
+    const again = await call('glass_presets', { action: 'save', name: 'A', design: {} });
+    expect(again.isError).toBe(true);
+    expect(texts(again)[0]).toBe('A preset named "A" already exists. Pass overwrite to replace it.');
+    expect((await call('glass_presets', { action: 'save', name: 'A', design: {}, overwrite: true })).isError).toBeFalsy();
+  });
+
+  it('get and save need a name, save needs a design, and none of it opens a browser', async () => {
+    const { call, renderer } = await setup();
+    expect(texts(await call('glass_presets', { action: 'get' }))[0]).toBe('Give the preset "name".');
+    expect(texts(await call('glass_presets', { action: 'save', name: 'A' }))[0]).toBe('Give the "design" to save.');
+    expect((await call('glass_presets', { action: 'get', name: 'Nothing' })).isError).toBe(true);
+    expect(renderer.opened).toBe(0);
+  });
+
+  it('a design can start from a cloud preset', async () => {
+    const { call } = await setup();
+    await call('glass_presets', { action: 'save', name: 'Mine', design: { changes: { glass: { slatWidth: 27 } } } });
+    const linked = await call('glass_link', { design: { start: { preset: 'Mine' } } });
+    const link = texts(linked)[0].split('\n')[0].replace('Open on the site: ', '');
+    expect(JSON.parse(texts(await call('glass_link', { link }))[0]).glass.slatWidth).toBe(27);
+    const rendered = await call('glass_render', { designs: [{ start: { preset: 'Mine' } }] });
+    expect(rendered.isError).toBeFalsy();
+  });
+
+  it('glass_options lists cloud presets as saved', async () => {
+    const { call } = await setup();
+    await call('glass_presets', { action: 'save', name: 'Mine', design: {} });
+    expect(texts(await call('glass_options'))[0]).toContain('Saved presets (cloud library): Mine');
   });
 });
