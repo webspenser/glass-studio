@@ -46,6 +46,11 @@ describe('the site', () => {
     const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ''));
     expect(config.assets.run_worker_first).toEqual(SERVER_PATHS);
     expect(config.env.staging.assets.run_worker_first).toEqual(SERVER_PATHS);
+    // Environments inherit routes unless they set their own: staging must never take the live address.
+    expect(config.routes).toEqual([{ pattern: 'glass-studio.webspenser.com', custom_domain: true }]);
+    expect(config.workers_dev).toBe(true);
+    expect(config.env.staging.routes).toEqual([]);
+    expect(config.env.staging.workers_dev).toBe(true);
   });
 });
 

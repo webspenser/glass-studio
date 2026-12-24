@@ -22,7 +22,7 @@ npm run preview    # serves dist/ locally to check the build
 
 ### Cloudflare Workers (current deployment)
 
-The live site is https://glass-studio.webspenser.workers.dev, configured in `wrangler.jsonc`. The site itself is static files. A small Worker (`worker/`) answers only the hosted MCP server's paths; see [Hosted MCP server](#hosted-mcp-server).
+The live site is https://glass-studio.webspenser.com, configured in `wrangler.jsonc` as a custom domain; the older address, https://glass-studio.webspenser.workers.dev, still works. The site itself is static files. A small Worker (`worker/`) answers only the hosted MCP server's paths; see [Hosted MCP server](#hosted-mcp-server).
 
 **Automatic deploys** are set up in the Cloudflare dashboard, not in this repo: connect the GitHub repository to the `glass-studio` Worker (Workers & Pages → glass-studio → Settings → Builds), with build command `npm ci && npm --prefix worker ci && npm run build` and deploy command `npx wrangler deploy`. Every push to `main` then builds and deploys. A type error stops the build.
 
@@ -178,7 +178,7 @@ A design is described by a short request: where to start (a preset, a link, a qu
 
 The same tools are also served online, from the Worker that serves the site, so an agent that cannot run anything on your machine (claude.ai, MediaPlex, any client that speaks MCP over HTTP) makes the same pictures the site does. There is no second renderer: for each call a Cloudflare browser opens the site's own render page and runs the same code.
 
-- **Address:** `https://glass-studio.webspenser.workers.dev/mcp` (Streamable HTTP)
+- **Address:** `https://glass-studio.webspenser.com/mcp` (Streamable HTTP)
 - **Access:** an access token, sent as `Authorization: Bearer <token>`. Make and revoke tokens on the developer page, `/developer`.
 - **Stills only.** Video stays with the local server above.
 
@@ -186,7 +186,7 @@ The same tools are also served online, from the Worker that serves the site, so 
 
 Make a token on the developer page first; it is shown once.
 
-- **Claude Code:** `claude mcp add --transport http glass-studio-cloud https://glass-studio.webspenser.workers.dev/mcp --header "Authorization: Bearer <token>"`
+- **Claude Code:** `claude mcp add --transport http glass-studio-cloud https://glass-studio.webspenser.com/mcp --header "Authorization: Bearer <token>"`
 - **claude.ai:** Settings → Connectors → Add custom connector. Give it the address above and the request header `Authorization: Bearer <token>`.
 - **Anything else:** the address, Streamable HTTP transport, and the same header.
 
@@ -217,8 +217,10 @@ The developer page and the API behind it (`/developer`, `/api/admin/*`) are prot
 
 1. In the Cloudflare dashboard open **Zero Trust → Access → Applications → Add an application → Self-hosted**.
 2. Name it `Glass Studio developer`. Add two public hostnames (application domains), both on the Worker's address:
-   - `glass-studio.webspenser.workers.dev` with path `developer`
-   - `glass-studio.webspenser.workers.dev` with path `api/admin`
+   - `glass-studio.webspenser.com` with path `developer`
+   - `glass-studio.webspenser.com` with path `api/admin`
+
+   For staging use `glass-studio-staging.webspenser.workers.dev` with the same two paths. The live site's older `workers.dev` address needs no Access application: without Access's signed token the Worker refuses those paths there.
 3. Add a policy: action **Allow**, include **Emails**, your own email address. Save the application.
 4. Open the application again and copy its **Application Audience (AUD) tag**. Your team domain is shown in the Zero Trust settings; it looks like `https://<team>.cloudflareaccess.com`.
 5. Put both in `wrangler.jsonc` as `vars` (for staging, under `env.staging`), then deploy:
