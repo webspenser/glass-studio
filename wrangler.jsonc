@@ -1,10 +1,31 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  // Static-assets-only Worker: no server code, Cloudflare serves dist/ directly.
+  // The site is static: Cloudflare serves dist/ directly. Only the paths in
+  // run_worker_first reach the Worker (the hosted MCP server). Keep that list
+  // the same as SERVER_PATHS in worker/src/routes.ts; a test checks it.
   "name": "glass-studio",
+  "main": "worker/src/index.ts",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/mcp", "/files/*", "/api/*", "/developer", "/developer/*", "/developer.html"]
+  },
+  "browser": { "binding": "BROWSER" },
+  "env": {
+    // Where the hosted server is tried out before it goes live.
+    "staging": {
+      "name": "glass-studio-staging",
+      "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/mcp", "/files/*", "/api/*", "/developer", "/developer/*", "/developer.html"]
+      },
+      "browser": { "binding": "BROWSER" },
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-staging-files" }]
+    }
   }
 }
