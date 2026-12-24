@@ -110,6 +110,18 @@ describe('tokens', () => {
     expect(await listTokens(kv)).toEqual([]);
   });
 
+  it('a token still works when its last-used note cannot be written', async () => {
+    const kv = fakeKv();
+    const { token, record } = await createToken(kv, 'MediaPlex', NOW);
+    const broken: Kv = {
+      ...kv,
+      put: async () => {
+        throw new Error('KV PUT failed: 429 Too Many Requests');
+      },
+    };
+    expect((await checkToken(broken, token, later(1)))?.id).toBe(record.id);
+  });
+
   it('tokens are listed newest first', async () => {
     const kv = fakeKv();
     await createToken(kv, 'First', NOW);

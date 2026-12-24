@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { Env } from './env.ts';
 
 /**
@@ -11,17 +11,34 @@ import type { Env } from './env.ts';
 /** Check an Access token and give back who it names. Throws when it does not hold. */
 export type VerifyJwt = (jwt: string, teamDomain: string, aud: string) => Promise<{ email?: string }>;
 
-const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+/** The keys a team's tokens are signed with. */
+type KeySource = JWTVerifyGetKey;
 
-export const joseVerify: VerifyJwt = async (jwt, teamDomain, aud) => {
+/**
+ * The check itself: signed by one of the team's keys, issued by the team,
+ * meant for this app, and not run out. `keysFor` says where a team's keys
+ * come from, so the check can be tested against keys made on the spot.
+ */
+export function accessVerifier(keysFor: (teamDomain: string) => KeySource): VerifyJwt {
+  return async (jwt, teamDomain, aud) => {
+    const { payload } = await jwtVerify(jwt, keysFor(teamDomain), { issuer: teamDomain, audience: aud });
+    return { email: typeof payload.email === 'string' ? payload.email : undefined };
+  };
+}
+
+const keySets = new Map<string, KeySource>();
+
+/** The team's published keys, fetched once and kept. */
+function publishedKeys(teamDomain: string): KeySource {
   let keys = keySets.get(teamDomain);
   if (!keys) {
     keys = createRemoteJWKSet(new URL(`${teamDomain}/cdn-cgi/access/certs`));
     keySets.set(teamDomain, keys);
   }
-  const { payload } = await jwtVerify(jwt, keys, { issuer: teamDomain, audience: aud });
-  return { email: typeof payload.email === 'string' ? payload.email : undefined };
-};
+  return keys;
+}
+
+export const joseVerify: VerifyJwt = accessVerifier(publishedKeys);
 
 /** The same answer whatever went wrong, so a caller learns nothing from it. */
 export const forbidden = (): Response => new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } });

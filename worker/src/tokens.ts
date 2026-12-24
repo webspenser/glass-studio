@@ -90,7 +90,10 @@ export async function checkToken(kv: Kv, bearer: string | null, now: Date): Prom
   // Written at most once an hour, so a busy token does not write on every call.
   if (!used || now.getTime() - Date.parse(used) > HOUR_MS) {
     used = now.toISOString();
-    await kv.put(USED_PREFIX + stored.id, used);
+    // Only a note. Several calls arriving together all try to write it, and
+    // the store refuses writes to one key that come too close together, so a
+    // failed write must never turn a valid token away.
+    await kv.put(USED_PREFIX + stored.id, used).catch(() => {});
   }
   return { ...stored, lastUsed: used };
 }
