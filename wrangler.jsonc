@@ -37,7 +37,12 @@
       "browser": { "binding": "BROWSER" },
       "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "DesignCounter" }] },
       "kv_namespaces": [{ "binding": "KV", "id": "41651ea35cd44a47b7c0c1462efd7a68" }],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-staging-files" }]
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-staging-files" }],
+      // Cloudflare Access, which guards the developer page. Neither value is a secret.
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "https://webspenser.cloudflareaccess.com",
+        "ACCESS_AUD": "baa58218c4c3939e183331477b9b1bd912c05b12f1a0c69ec548038cefed16ef"
+      }
     }
   }
 }
