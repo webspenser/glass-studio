@@ -22,9 +22,9 @@ npm run preview    # serves dist/ locally to check the build
 
 ### Cloudflare Workers (current deployment)
 
-The live site is https://glass-studio.webspenser.workers.dev. It is a static-assets-only Worker configured in `wrangler.jsonc`, with no server code.
+The live site is https://glass-studio.webspenser.workers.dev, configured in `wrangler.jsonc`. The site itself is static files. A small Worker (`worker/`) answers only the hosted MCP server's paths; see [Hosted MCP server](#hosted-mcp-server).
 
-**Automatic deploys** are set up in the Cloudflare dashboard, not in this repo: connect the GitHub repository to the `glass-studio` Worker (Workers & Pages → glass-studio → Settings → Builds), with build command `npm run build` and deploy command `npx wrangler deploy`. Every push to `main` then builds and deploys. A type error stops the build.
+**Automatic deploys** are set up in the Cloudflare dashboard, not in this repo: connect the GitHub repository to the `glass-studio` Worker (Workers & Pages → glass-studio → Settings → Builds), with build command `npm ci && npm --prefix worker ci && npm run build` and deploy command `npx wrangler deploy`. Every push to `main` then builds and deploys. A type error stops the build.
 
 **Manual deploy** from your machine:
 
@@ -174,6 +174,81 @@ A design is described by a short request: where to start (a preset, a link, a qu
 
 `npm --prefix mcp run acceptance` runs the end-to-end checks (same picture as the site, links both ways, presets, video, no leftover Chrome).
 
+## Hosted MCP server
+
+The same tools are also served online, from the Worker that serves the site, so an agent that cannot run anything on your machine (claude.ai, MediaPlex, any client that speaks MCP over HTTP) makes the same pictures the site does. There is no second renderer: for each call a Cloudflare browser opens the site's own render page and runs the same code.
+
+- **Address:** `https://glass-studio.webspenser.workers.dev/mcp` (Streamable HTTP)
+- **Access:** an access token, sent as `Authorization: Bearer <token>`. Make and revoke tokens on the developer page, `/developer`.
+- **Stills only.** Video stays with the local server above.
+
+### Connecting
+
+Make a token on the developer page first; it is shown once.
+
+- **Claude Code:** `claude mcp add --transport http glass-studio-cloud https://glass-studio.webspenser.workers.dev/mcp --header "Authorization: Bearer <token>"`
+- **claude.ai:** Settings → Connectors → Add custom connector. Give it the address above and the request header `Authorization: Bearer <token>`.
+- **Anything else:** the address, Streamable HTTP transport, and the same header.
+
+The developer page shows these with the right address filled in.
+
+### Tools
+
+- `glass_options` lists formats, quick looks, starter presets, cloud presets, and the guide to every setting.
+- `glass_render` renders one to three designs. Each result has a download link for the full-size file, a link that opens the design on the site, and a small preview.
+- `glass_link` makes a link from a design, or reads the design a link holds.
+- `glass_presets` lists, reads and saves presets in the cloud library.
+
+Design requests are the same as the local server's.
+
+### What to expect
+
+- **Render times.** The cloud browser has no GPU, so rendering is slow compared with your own machine: about 10 seconds for a link preview (1200 × 630), 25 for a web hero or story, 45 for cover art. Three heroes in one call take a little over a minute.
+- **Same picture.** A cloud render and a render on your machine can differ by one step in a colour value in a few per cent of pixels. They are not byte-identical.
+- **Files** are kept for 30 days behind an unguessable link. Anyone with the link can fetch the file; nothing else about the server is reachable without a token.
+- **Limit.** Each token can render 200 designs a day (UTC). Designs that fail count.
+- **Tokens** are stored only as a hash and cannot be read back. Revoking takes effect within about a minute. At most 20 tokens exist at once.
+- **Cloud library.** Presets saved through `glass_presets`, or from the site's **Presets → Cloud library** folder, are shared between the two. The folder shows only a sign-in button until you are signed in to the developer page. Names that differ only in case or punctuation are the same preset.
+- **Experimental browser.** WebGL is only available in Cloudflare's "lab" browser sessions, which Cloudflare labels experimental. If Cloudflare changes or withdraws them, `glass_render` answers `Cloud rendering is unavailable right now.` and everything else keeps working. The local server is not affected.
+
+### Setting up Cloudflare Access (once per Worker)
+
+The developer page and the API behind it (`/developer`, `/api/admin/*`) are protected by Cloudflare Access. The Worker checks Access's signed token on every request itself, and refuses everything until both variables below are set, so a missing or half-done setup leaves the page closed, not open.
+
+1. In the Cloudflare dashboard open **Zero Trust → Access → Applications → Add an application → Self-hosted**.
+2. Name it `Glass Studio developer`. Add two public hostnames (application domains), both on the Worker's address:
+   - `glass-studio.webspenser.workers.dev` with path `developer`
+   - `glass-studio.webspenser.workers.dev` with path `api/admin`
+3. Add a policy: action **Allow**, include **Emails**, your own email address. Save the application.
+4. Open the application again and copy its **Application Audience (AUD) tag**. Your team domain is shown in the Zero Trust settings; it looks like `https://<team>.cloudflareaccess.com`.
+5. Put both in `wrangler.jsonc` as `vars` (for staging, under `env.staging`), then deploy:
+
+   ```jsonc
+   "vars": { "ACCESS_TEAM_DOMAIN": "https://<team>.cloudflareaccess.com", "ACCESS_AUD": "<audience tag>" }
+   ```
+
+6. Open `/developer`. Cloudflare asks you to sign in, then the page says `Signed in as <your email>.`
+
+Neither value is a secret. Do not add `/mcp` or `/files` to the Access application: agents reach those with a token or a file link, not a browser sign-in.
+
+### Deploying
+
+The Worker's code is in `worker/` and has its own dependencies, so a dashboard build needs both installs: set the build command to `npm ci && npm --prefix worker ci && npm run build`. `wrangler.jsonc` lists the paths the Worker answers (`run_worker_first`); every other path is served as a static file and never runs Worker code.
+
+`npm run deploy:staging` deploys to a separate Worker, `glass-studio-staging`, with its own storage. Try changes there first.
+
+The Worker needs a KV namespace (`KV`: tokens and cloud presets), an R2 bucket (`FILES`: rendered files, with a 30-day lifecycle rule), a Browser Run binding (`BROWSER`), and a Durable Object (`COUNTER`: the daily count per token). Until the storage bindings exist, the server paths answer `503` and the site is unaffected.
+
+### Tests
+
+```bash
+npm --prefix worker test        # unit tests, no network
+npm --prefix worker run typecheck
+GLASS_URL=https://<worker address> GLASS_TOKEN=<token> npm --prefix worker run acceptance
+```
+
+The acceptance script renders for real against a deployed Worker (about two minutes of cloud browser time) and checks the token door, the tools, the file links, the cloud library and that the site is still served.
+
 ## How the rendering works
 
 Each frame runs these passes, all as full-screen fragment shaders:
@@ -202,7 +277,7 @@ Tone mapping defaults to **none (brand-exact)**, so a flat brand colour comes ou
 
 ```
 index.html               canvas, overlay (crop + selection), panel container
-render.html              no-UI page the MCP server drives
+render.html              no-UI page the MCP servers drive
 src/main.ts              boot
 src/app.ts               state owner, viewport, render scheduling, pointer/crop interaction
 src/state.ts             StudioState type, defaults, normalisation (= preset format)
@@ -223,4 +298,9 @@ src/renderer/Renderer.ts passes, uniforms, tiled export
 src/renderer/gl.ts       WebGL2 helpers
 src/shaders/*.glsl       common, slats, env, background, glass, final
 mcp/                     MCP server: tools, Chrome session, files, preset folder
+worker/                  hosted MCP server: tools, cloud browser, tokens, Access check, cloud presets
+shared/                  tool wording and the design input schema, shared by mcp/ and worker/
+developer.html           developer settings page (tokens), served only behind Cloudflare Access
+src/developer.ts         the developer page; src/developerView.ts holds its testable parts
+src/cloud.ts             the studio's calls to the cloud preset library
 ```

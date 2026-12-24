@@ -30,6 +30,17 @@ describe('the site', () => {
     expect(await (await get('/render', env)).text()).toBe('site');
   });
 
+  it('a Worker deployed before its storage exists says so, and still serves the site', async () => {
+    // Production gets its KV and R2 bindings last; until then the server paths must not crash.
+    const env = fakeEnv({ KV: undefined, FILES: undefined, COUNTER: undefined } as never);
+    for (const path of ['/mcp', '/files/AAAAAAAAAAAAAAAAAAAAAA/a.png', '/api/admin/me', '/developer']) {
+      const res = await get(path, env);
+      expect(res.status, path).toBe(503);
+      expect(await res.text()).toBe('The hosted server is not set up here yet.');
+    }
+    expect(await (await get('/', env)).text()).toBe('site');
+  });
+
   it('wrangler sends exactly the server paths to the Worker', async () => {
     const raw = await readFile(new URL('../../wrangler.jsonc', import.meta.url), 'utf8');
     const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ''));

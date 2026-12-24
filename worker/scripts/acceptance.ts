@@ -4,6 +4,10 @@
 //   GLASS_URL=https://<worker address> GLASS_TOKEN=<token> npm --prefix worker run acceptance
 //
 // The token is read from the environment and never printed.
+//
+// Optional: GLASS_REVOKED_TOKEN=<a token you made on the developer page and
+// then revoked, at least 90 seconds ago> adds the check that it is refused.
+// Check 7 leaves a preset named "Acceptance preset" in the cloud library.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
 const base = (process.env.GLASS_URL ?? '').replace(/\/+$/, '');
@@ -17,12 +21,18 @@ type Block = { type: string; text?: string; data?: string };
 type Result = { content: Block[]; isError?: boolean };
 
 let failures = 0;
+/** A check that cannot run here says why and counts as skipped, not failed. */
+class Skip extends Error {}
 async function check(name: string, fn: () => Promise<string | void>): Promise<void> {
   const started = Date.now();
   try {
     const detail = (await fn()) ?? '';
     console.log(`PASS  ${name}  (${((Date.now() - started) / 1000).toFixed(1)} s${detail ? '; ' + detail : ''})`);
   } catch (e) {
+    if (e instanceof Skip) {
+      console.log(`SKIP  ${name}: ${e.message}`);
+      return;
+    }
     failures++;
     console.log(`FAIL  ${name}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -99,6 +109,60 @@ await check('5 the site itself is still served', async () => {
   expect(res.status === 200, `status ${res.status}`);
   expect((res.headers.get('Content-Type') ?? '').includes('text/html'), 'not HTML');
   expect((await res.text()).includes('<canvas'), 'the page has no canvas');
+});
+
+await check('6 a revoked token is refused', async () => {
+  const revoked = process.env.GLASS_REVOKED_TOKEN;
+  if (!revoked) throw new Skip('set GLASS_REVOKED_TOKEN to a token revoked at least 90 seconds ago');
+  const res = await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${revoked}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+  });
+  expect(res.status === 401, `the revoked token gave ${res.status}`);
+});
+
+await check('7 a preset saves, lists, reads back, and a render can start from it', async () => {
+  const name = 'Acceptance preset';
+  const saved = await call('glass_presets', { action: 'save', name, overwrite: true, design: { format: 'og', changes: { glass: { slatWidth: 27 } } } });
+  expect(!saved.isError, texts(saved).join(' '));
+  expect(texts(await call('glass_presets', { action: 'list' }))[0].includes(name), 'the preset is not listed');
+  const got = JSON.parse(texts(await call('glass_presets', { action: 'get', name }))[0]);
+  expect(got.name === name && got.glass.slatWidth === 27, `read back ${got.name}, slatWidth ${got.glass?.slatWidth}`);
+  const r = await call('glass_render', { designs: [{ start: { preset: name } }], preview: 'none' });
+  expect(!r.isError, texts(r).join(' '));
+  const link = lineAfter(texts(r)[0], 'Open on the site: ');
+  const design = JSON.parse(texts(await call('glass_link', { link }))[0]);
+  expect(design.glass.slatWidth === 27, `the render used slatWidth ${design.glass.slatWidth}`);
+});
+
+await check('8 three designs in one call return three links', async () => {
+  const designs = [1, 2, 3].map((n) => ({ format: 'og', name: `Acceptance ${n}` }));
+  const r = await call('glass_render', { designs, preview: 'small' });
+  expect(!r.isError, texts(r).join(' '));
+  const links = texts(r).map((t) => lineAfter(t, `Design ${texts(r).indexOf(t) + 1}: `));
+  expect(links.length === 3 && links.every((l) => l.startsWith(`${base}/files/`)), `links: ${links.join(', ')}`);
+  expect(new Set(links).size === 3, 'the links are not distinct');
+  expect(r.content.filter((b) => b.type === 'image').length === 3, 'not three previews');
+  const four = await call('glass_render', { designs: [...designs, { format: 'og' }] }).catch((e: unknown) => ({ isError: true, content: [{ type: 'text', text: String(e) }] }) as Result);
+  expect(four.isError === true, 'four designs were accepted');
+});
+
+await check('9 the developer page and its API are not served without Access', async () => {
+  for (const path of ['/developer', '/developer.html', '/api/admin/me', '/api/admin/tokens', '/api/admin/presets']) {
+    const res = await fetch(`${base}${path}`, { redirect: 'manual' });
+    // 403 from the Worker, or a redirect to the Access sign-in page.
+    expect(res.status === 403 || (res.status >= 300 && res.status < 400), `${path} gave ${res.status}`);
+  }
+  const post = await fetch(`${base}/api/admin/tokens`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json', 'X-Glass-Studio': '1', Origin: base }, body: '{"name":"x"}' });
+  expect(post.status === 403 || (post.status >= 300 && post.status < 400), `creating a token gave ${post.status}`);
+});
+
+await check('10 a file link that names nothing is 404', async () => {
+  for (const path of ['/files/AAAAAAAAAAAAAAAAAAAAAA/nope.png', '/files/x', '/files/']) {
+    const res = await fetch(`${base}${path}`);
+    expect(res.status === 404, `${path} gave ${res.status}`);
+  }
 });
 
 await client.close();
