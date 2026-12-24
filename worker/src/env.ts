@@ -22,5 +22,4 @@ export interface Env {
   BROWSER: unknown;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
-  STAGING_TOKEN?: string;
 }

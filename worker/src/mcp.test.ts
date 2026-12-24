@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import worker from './index.ts';
-import { handleMcp, stagingAuthorize } from './mcp.ts';
+import { handleMcp } from './mcp.ts';
 import { fakeEnv } from './testing.ts';
+import { createToken, revokeToken } from './tokens.ts';
 
 const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 const URL_ = 'https://glass-studio-staging.example.workers.dev/mcp';
@@ -38,29 +39,23 @@ describe('/mcp', () => {
   });
 });
 
-describe('the staging token', () => {
-  const env = fakeEnv({ STAGING_TOKEN: 'right-token' });
-  const withToken = (value: string) => new Request(URL_, { headers: { Authorization: value } });
-
-  it('accepts the configured token', async () => {
-    expect(await stagingAuthorize(env)(withToken('Bearer right-token'))).toEqual({ tokenId: 'staging' });
-  });
-
-  it('refuses a wrong token, a missing header and another scheme', async () => {
-    expect(await stagingAuthorize(env)(withToken('Bearer wrong-token'))).toBeNull();
-    expect(await stagingAuthorize(env)(new Request(URL_))).toBeNull();
-    expect(await stagingAuthorize(env)(withToken('Basic right-token'))).toBeNull();
-  });
-
-  it('accepts nothing when no token is configured', async () => {
-    expect(await stagingAuthorize(fakeEnv())(withToken('Bearer '))).toBeNull();
-    expect(await stagingAuthorize(fakeEnv())(withToken('Bearer undefined'))).toBeNull();
-    expect(await stagingAuthorize(fakeEnv({ STAGING_TOKEN: '' }))(withToken('Bearer '))).toBeNull();
-  });
-
-  it('the Worker route uses it', async () => {
+describe('access tokens on the Worker route', () => {
+  it('a made token reaches the tools and a revoked one gets 401', async () => {
+    const env = fakeEnv();
+    const { token, record } = await createToken(env.KV, 'MediaPlex', new Date());
     expect((await worker.fetch(initialize(), env, ctx)).status).toBe(401);
-    const ok = await worker.fetch(initialize({ Authorization: 'Bearer right-token' }), env, ctx);
+    expect((await worker.fetch(initialize({ Authorization: 'Bearer gs_wrong' }), env, ctx)).status).toBe(401);
+    const ok = await worker.fetch(initialize({ Authorization: `Bearer ${token}` }), env, ctx);
     expect(ok.status).toBe(200);
+    expect((await rpc(ok)).result?.serverInfo?.name).toBe('glass-studio');
+    await revokeToken(env.KV, record.id);
+    expect((await worker.fetch(initialize({ Authorization: `Bearer ${token}` }), env, ctx)).status).toBe(401);
+  });
+
+  it('a token in the address is not read', async () => {
+    const env = fakeEnv();
+    const { token } = await createToken(env.KV, 'MediaPlex', new Date());
+    const res = await worker.fetch(new Request(`${URL_}?token=${token}`, { method: 'POST', headers: { Host: new URL(URL_).host } }), env, ctx);
+    expect(res.status).toBe(401);
   });
 });
