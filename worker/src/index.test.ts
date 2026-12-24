@@ -25,7 +25,7 @@ describe('the site', () => {
   });
 
   it('a site path still works when every server binding is broken', async () => {
-    const env = fakeEnv({ KV: broken(), FILES: broken(), BROWSER: broken() });
+    const env = fakeEnv({ KV: broken(), FILES: broken(), BROWSER: broken(), COUNTER: broken() });
     expect(await (await get('/', env)).text()).toBe('site');
     expect(await (await get('/render', env)).text()).toBe('site');
   });

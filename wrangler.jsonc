@@ -14,6 +14,9 @@
     "run_worker_first": ["/mcp", "/files/*", "/api/*", "/developer", "/developer/*", "/developer.html"]
   },
   "browser": { "binding": "BROWSER" },
+  // One counter per access token, for the daily design limit.
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "DesignCounter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DesignCounter"] }],
   "env": {
     // Where the hosted server is tried out before it goes live.
     "staging": {
@@ -25,6 +28,7 @@
         "run_worker_first": ["/mcp", "/files/*", "/api/*", "/developer", "/developer/*", "/developer.html"]
       },
       "browser": { "binding": "BROWSER" },
+      "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "DesignCounter" }] },
       "kv_namespaces": [{ "binding": "KV", "id": "41651ea35cd44a47b7c0c1462efd7a68" }],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-staging-files" }]
     }

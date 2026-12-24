@@ -3,6 +3,8 @@
  * code uses, so the tests can stand in for them with small fakes.
  */
 
+import type { CounterNamespace } from './limits.ts';
+
 export interface Kv {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
@@ -20,6 +22,8 @@ export interface Env {
   KV: Kv;
   FILES: Bucket;
   BROWSER: unknown;
+  /** One design counter per token (a Durable Object). */
+  COUNTER: CounterNamespace;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
 }

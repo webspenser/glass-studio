@@ -1,4 +1,6 @@
 import type { Bucket, Env, Kv } from './env.ts';
+import { DesignCounter } from './limits.ts';
+import type { CounterNamespace } from './limits.ts';
 import type { Rendered, RenderSession, Renderer } from './renderer.ts';
 
 /** In-memory stand-ins for the Worker's bindings. Tests only. */
@@ -32,8 +34,42 @@ export function fakeBucket(): Bucket & { keys(): string[] } {
   };
 }
 
+/** Real counters over in-memory storage, one per name, as the Durable Object binding would give. */
+export function fakeCounters(): CounterNamespace & { storageOf(name: string): Map<string, unknown> } {
+  const made = new Map<string, { counter: DesignCounter; data: Map<string, unknown> }>();
+  const entry = (name: string) => {
+    let hit = made.get(name);
+    if (!hit) {
+      const data = new Map<string, unknown>();
+      // Storage answers on a later tick, as the real one does, so calls in flight can overlap.
+      const storage = {
+        get: async (key: string) => (await Promise.resolve(), data.get(key)),
+        put: async (key: string, value: unknown) => {
+          await Promise.resolve();
+          data.set(key, value);
+        },
+      };
+      hit = { counter: new DesignCounter({ storage }), data };
+      made.set(name, hit);
+    }
+    return hit;
+  };
+  return {
+    idFromName: (name) => name,
+    get: (id) => ({ fetch: (url, init) => entry(id as string).counter.fetch(new Request(url, init)) }),
+    // Drops the live counter so the next call reads the storage afresh, like a restarted object.
+    storageOf: (name) => {
+      const { data } = entry(name);
+      made.delete(name);
+      const fresh = entry(name);
+      for (const [k, v] of data) fresh.data.set(k, v);
+      return fresh.data;
+    },
+  };
+}
+
 export function fakeEnv(over: Partial<Env> = {}): Env {
-  return { ASSETS: { fetch: async () => new Response('site') }, KV: fakeKv(), FILES: fakeBucket(), BROWSER: {}, ...over };
+  return { ASSETS: { fetch: async () => new Response('site') }, KV: fakeKv(), FILES: fakeBucket(), BROWSER: {}, COUNTER: fakeCounters(), ...over };
 }
 
 /** A valid Rendered for a request, as the render page would give it. */

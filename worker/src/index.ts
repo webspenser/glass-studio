@@ -3,6 +3,9 @@ import type { Env } from './env.ts';
 import { serveFile } from './files.ts';
 import { handleMcp } from './mcp.ts';
 import { isServerPath } from './routes.ts';
+
+// The Durable Object class must be exported from the Worker's entry.
+export { DesignCounter } from './limits.ts';
 import { bearerOf, checkToken } from './tokens.ts';
 
 /**

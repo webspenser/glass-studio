@@ -27,7 +27,7 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
         renderer: labRenderer(env.BROWSER),
         bucket: env.FILES,
         saved: async () => ({}),
-        spend: (n) => spend(env.KV, who.tokenId, n, new Date()),
+        spend: (n) => spend(env.COUNTER, who.tokenId, n, new Date()),
       });
       return server;
     },
