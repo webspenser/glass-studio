@@ -3,6 +3,7 @@ import type { App } from '../app';
 import { showError } from '../app';
 import { ASPECTS, FORMATS, LOOP_DURATIONS, ShapeType, StudioState, cloneState, makeShape, newId } from '../state';
 import { GROUNDS, LIGHTS, SCENES, STUDIO_FLUTE_SHARE, Look, applyLook } from '../looks';
+import { cloudDelete, cloudGet, cloudList, cloudSave, cloudSignedIn } from '../cloud';
 import { applyFormat } from '../format';
 import { designLink } from '../link';
 import { downloadJSON, importJSONFile, loadUserPresets, randomize, saveUserPresets, starterPresets } from '../presets';
@@ -27,10 +28,17 @@ export class Panel {
   private readouts = new Set<unknown>();
   private exportGate = createGate(); // one export at a time, image or video
   private look: Look = { ground: 'cove', scene: 'beam', light: 'lumen' };
+  // The cloud library is only there for someone signed in through Cloudflare Access.
+  private cloud = { signedIn: false, names: [] as string[], pick: '' };
+  /** A cloud save that found the name taken; saving the same name again before `until` replaces it. */
+  private cloudReplace: { name: string; until: number } | null = null;
 
   constructor(private app: App, private container: HTMLElement) {
     this.ui.preset = app.state.name;
     this.build();
+    // Checked in the background: the panel is already built and never waits for it.
+    void this.refreshCloud();
+    window.addEventListener('focus', () => void this.refreshCloud());
     app.onExternalChange = () => this.pane.refresh();
     app.onSelectionChange = () => this.build();
   }
@@ -85,10 +93,15 @@ export class Panel {
   }
 
   private rememberFolders(pane: Pane): void {
-    for (const child of pane.children) {
-      const f = child as FolderApi;
-      if (typeof f.title === 'string' && 'expanded' in f) this.expanded.set(f.title, f.expanded);
-    }
+    const remember = (children: readonly unknown[]): void => {
+      for (const child of children) {
+        const f = child as FolderApi;
+        if (typeof f.title !== 'string' || !('expanded' in f)) continue;
+        this.expanded.set(f.title, f.expanded);
+        remember(f.children);
+      }
+    };
+    remember(pane.children);
   }
 
   private restoreFolders(_pane: Pane): void {
@@ -165,6 +178,72 @@ export class Panel {
       }
     });
     f.addButton({ title: '🎲 Randomize' }).on('click', () => this.load(randomize(app.state), false));
+    this.buildCloud(f);
+  }
+
+  // ------------------------------------------------------------ cloud library
+
+  /** Ask the server whether we are signed in and what the library holds; rebuild only if that changed. */
+  private async refreshCloud(): Promise<void> {
+    const signedIn = await cloudSignedIn();
+    const names = signedIn ? await cloudList().catch(() => this.cloud.names) : [];
+    const before = JSON.stringify([this.cloud.signedIn, this.cloud.names]);
+    this.cloud.signedIn = signedIn;
+    this.cloud.names = names;
+    if (!names.includes(this.cloud.pick)) this.cloud.pick = names[0] ?? '';
+    if (JSON.stringify([signedIn, names]) !== before) this.build();
+  }
+
+  private buildCloud(parent: FolderApi): void {
+    const app = this.app;
+    const f = this.folder(parent, 'Cloud library', false);
+    if (!this.cloud.signedIn) {
+      f.addButton({ title: 'Sign in to use the cloud library' }).on('click', () => window.open('/developer', '_blank', 'noopener'));
+      return;
+    }
+    const failed = (e: unknown) => showError(e instanceof Error ? e.message : String(e));
+    const { names } = this.cloud;
+    if (names.length) {
+      const options: Record<string, string> = {};
+      for (const n of names) options[n] = n;
+      // Choosing a cloud preset changes nothing in the design, so it is not an edit.
+      this.readouts.add(f.addBinding(this.cloud, 'pick', { label: 'cloud', options }));
+    }
+    f.addButton({ title: 'Load from cloud', disabled: !names.length }).on('click', async () => {
+      try {
+        this.load(await cloudGet(this.cloud.pick));
+      } catch (e) {
+        failed(e);
+      }
+    });
+    f.addButton({ title: 'Save to cloud' }).on('click', async () => {
+      const name = app.state.name.trim() || 'Untitled';
+      app.state.name = name;
+      const replace = this.cloudReplace?.name === name && Date.now() < this.cloudReplace.until;
+      this.cloudReplace = null;
+      try {
+        await cloudSave(app.snapshot(), replace);
+        showError(`Saved "${name}" to the cloud library.`);
+        this.cloud.pick = name;
+        await this.refreshCloud();
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('already exists')) {
+          this.cloudReplace = { name, until: Date.now() + 10_000 };
+          showError(`"${name}" is already in the cloud library. Save again to replace it.`);
+        } else failed(e);
+      }
+    });
+    f.addButton({ title: 'Delete from cloud', disabled: !names.length }).on('click', async () => {
+      const name = this.cloud.pick;
+      try {
+        await cloudDelete(name);
+        showError(`Deleted "${name}" from the cloud library.`);
+        await this.refreshCloud();
+      } catch (e) {
+        failed(e);
+      }
+    });
+    f.addButton({ title: 'Developer settings' }).on('click', () => window.open('/developer', '_blank', 'noopener'));
   }
 
   /** Show a design that came from outside the panel (a link, or the design a link replaced). */
