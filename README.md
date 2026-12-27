@@ -220,10 +220,10 @@ The developer page and the API behind it (`/developer`, `/api/admin/*`) are prot
    - `glass-studio.webspenser.com` with path `developer`
    - `glass-studio.webspenser.com` with path `api/admin`
 
-   For staging use `glass-studio-staging.webspenser.workers.dev` with the same two paths. The live site's older `workers.dev` address needs no Access application: without Access's signed token the Worker refuses those paths there.
+   The live site's older `workers.dev` address needs no Access application: without Access's signed token the Worker refuses those paths there.
 3. Add a policy: action **Allow**, include **Emails**, your own email address. Save the application.
 4. Open the application again and copy its **Application Audience (AUD) tag**. Your team domain is shown in the Zero Trust settings; it looks like `https://<team>.cloudflareaccess.com`.
-5. Put both in `wrangler.jsonc` as `vars` (for staging, under `env.staging`), then deploy:
+5. Put both in `wrangler.jsonc` as `vars`, then deploy:
 
    ```jsonc
    "vars": { "ACCESS_TEAM_DOMAIN": "https://<team>.cloudflareaccess.com", "ACCESS_AUD": "<audience tag>" }
@@ -237,7 +237,7 @@ Neither value is a secret. Do not add `/mcp` or `/files` to the Access applicati
 
 The Worker's code is in `worker/` and has its own dependencies, so a dashboard build needs both installs: set the build command to `npm ci && npm --prefix worker ci && npm run build`. `wrangler.jsonc` lists the paths the Worker answers (`run_worker_first`); every other path is served as a static file and never runs Worker code.
 
-`npm run deploy:staging` deploys to a separate Worker, `glass-studio-staging`, with its own storage. Try changes there first.
+`npm run deploy` builds and deploys. The acceptance script under [Tests](#tests) checks a deploy.
 
 The Worker needs a KV namespace (`KV`: tokens), an R2 bucket (`FILES`: rendered files, with a 30-day lifecycle rule), a Browser Run binding (`BROWSER`), and two Durable Objects (`COUNTER`: the daily count per token; `LIBRARY`: the cloud presets, so a preset saved a moment ago is there for the next call). Until the storage bindings exist, the server paths answer `503` and the site is unaffected.
 

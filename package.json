@@ -12,7 +12,6 @@
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
     "mcp": "node mcp/src/index.ts",
-    "deploy:staging": "npm run build && wrangler deploy --env staging",
     "worker:test": "npm --prefix worker test"
   },
   "dependencies": {

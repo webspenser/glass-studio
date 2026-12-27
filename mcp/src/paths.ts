@@ -22,7 +22,7 @@ function expandHome(path: string): string {
 }
 
 export function config(env: Record<string, string | undefined> = process.env): Config {
-  const site = env.GLASS_STUDIO_SITE_URL?.trim() || 'https://glass-studio.webspenser.workers.dev/';
+  const site = env.GLASS_STUDIO_SITE_URL?.trim() || 'https://glass-studio.webspenser.com/';
   return {
     outputDir: expandHome(env.GLASS_STUDIO_OUTPUT_DIR?.trim() || '~/Pictures/Glass Studio'),
     presetDir: expandHome(env.GLASS_STUDIO_PRESET_DIR?.trim() || '~/Documents/Glass Studio/presets'),

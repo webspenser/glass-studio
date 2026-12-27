@@ -36,34 +36,5 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["DesignCounter"] },
     { "tag": "v2", "new_sqlite_classes": ["PresetLibrary"] }
-  ],
-  "env": {
-    // Where the hosted server is tried out before it goes live.
-    "staging": {
-      "name": "glass-studio-staging",
-      // Staging lives only at its workers.dev address, never on the live one.
-      "routes": [],
-      "workers_dev": true,
-      "assets": {
-        "directory": "./dist",
-        "binding": "ASSETS",
-        "not_found_handling": "single-page-application",
-        "run_worker_first": ["/mcp", "/files/*", "/api/*", "/developer", "/developer/*", "/developer.html"]
-      },
-      "browser": { "binding": "BROWSER" },
-      "durable_objects": {
-        "bindings": [
-          { "name": "COUNTER", "class_name": "DesignCounter" },
-          { "name": "LIBRARY", "class_name": "PresetLibrary" }
-        ]
-      },
-      "kv_namespaces": [{ "binding": "KV", "id": "41651ea35cd44a47b7c0c1462efd7a68" }],
-      "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-staging-files" }],
-      // Cloudflare Access, which guards the developer page. Neither value is a secret.
-      "vars": {
-        "ACCESS_TEAM_DOMAIN": "https://webspenser.cloudflareaccess.com",
-        "ACCESS_AUD": "baa58218c4c3939e183331477b9b1bd912c05b12f1a0c69ec548038cefed16ef"
-      }
-    }
-  }
+  ]
 }

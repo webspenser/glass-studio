@@ -15,7 +15,7 @@ describe('config', () => {
     const c = config({});
     expect(c.outputDir).toBe(join(homedir(), 'Pictures', 'Glass Studio'));
     expect(c.presetDir).toBe(join(homedir(), 'Documents', 'Glass Studio', 'presets'));
-    expect(c.siteUrl).toBe('https://glass-studio.webspenser.workers.dev/');
+    expect(c.siteUrl).toBe('https://glass-studio.webspenser.com/');
     expect(c.distDir.endsWith(join('glass-studio', 'dist'))).toBe(true);
     expect(c.srcDir.endsWith(join('glass-studio', 'src'))).toBe(true);
   });
