@@ -25,6 +25,14 @@
       { "name": "LIBRARY", "class_name": "PresetLibrary" }
     ]
   },
+  // Access tokens, and the rendered files (kept 30 days).
+  "kv_namespaces": [{ "binding": "KV", "id": "2f558491466340d2aee61a1d9f0c1bc3" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-files" }],
+  // Cloudflare Access, which guards the developer page. Not a secret. Until
+  // ACCESS_AUD is added here, the developer page refuses everyone.
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "https://webspenser.cloudflareaccess.com"
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["DesignCounter"] },
     { "tag": "v2", "new_sqlite_classes": ["PresetLibrary"] }
