@@ -28,10 +28,10 @@
   // Access tokens, and the rendered files (kept 30 days).
   "kv_namespaces": [{ "binding": "KV", "id": "2f558491466340d2aee61a1d9f0c1bc3" }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "glass-studio-files" }],
-  // Cloudflare Access, which guards the developer page. Not a secret. Until
-  // ACCESS_AUD is added here, the developer page refuses everyone.
+  // Cloudflare Access, which guards the developer page. Neither value is a secret.
   "vars": {
-    "ACCESS_TEAM_DOMAIN": "https://webspenser.cloudflareaccess.com"
+    "ACCESS_TEAM_DOMAIN": "https://webspenser.cloudflareaccess.com",
+    "ACCESS_AUD": "a95f155b7028b3c39b51db33903424b2b2ace43247e51050c10337e0f72858d1"
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["DesignCounter"] },
