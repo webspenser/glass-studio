@@ -44,6 +44,20 @@ export const TEXT = {
   fileType: 'Image file type. Default: the design’s own (PNG unless changed).',
 } as const;
 
+/**
+ * What each tool tells a client about itself, so the client knows which
+ * calls need no confirmation and which are safe to send again. No tool
+ * reaches outside Glass Studio, so none is "open world".
+ */
+export const HINTS = {
+  /** Reads only: options, links. */
+  reads: { readOnlyHint: true, openWorldHint: false },
+  /** Makes new files on every call, so a repeat costs time and, when hosted, daily allowance. */
+  renders: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  /** Saving with overwrite replaces a preset; saving the same thing again changes nothing more. */
+  presets: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+} as const;
+
 /** A file size for people: kilobytes below a megabyte, megabytes above. */
 export function kb(bytes: number): string {
   return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(2)} MB` : `${Math.max(1, Math.round(bytes / 1000))} kB`;

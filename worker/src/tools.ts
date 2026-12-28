@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { TEXT, linkLines, optionsLines, renderLines } from '../../shared/toolText.ts';
+import { HINTS, TEXT, linkLines, optionsLines, renderLines } from '../../shared/toolText.ts';
 import { options } from '../../src/agent/options';
 import { resolveRequest } from '../../src/agent/request';
 import type { DesignRequest } from '../../src/agent/request';
@@ -80,7 +80,7 @@ export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
   const { origin, renderer, bucket, saved, savePreset, spend } = deps;
   const siteUrl = `${origin}/`;
 
-  server.registerTool('glass_options', { title: TEXT.options.title, description: TEXT.options.description, inputSchema: z.object({}) }, async (): Promise<ToolResult> => {
+  server.registerTool('glass_options', { title: TEXT.options.title, annotations: HINTS.reads, description: TEXT.options.description, inputSchema: z.object({}) }, async (): Promise<ToolResult> => {
     try {
       const o = options(Object.keys(await saved()));
       return { content: [text(optionsLines(o, 'Saved presets (cloud library)', 'Images are returned as download links, kept for 30 days.'))] };
@@ -93,6 +93,7 @@ export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
     'glass_render',
     {
       title: TEXT.render.title,
+      annotations: HINTS.renders,
       description: RENDER_DESCRIPTION,
       inputSchema: z.object({
         designs: z.array(design).min(1).max(MAX_DESIGNS).describe('One to three design requests'),
@@ -140,7 +141,7 @@ export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
 
   server.registerTool(
     'glass_link',
-    { title: TEXT.link.title, description: TEXT.link.description, inputSchema: z.object({ design: design.optional(), link: z.string().optional() }) },
+    { title: TEXT.link.title, annotations: HINTS.reads, description: TEXT.link.description, inputSchema: z.object({ design: design.optional(), link: z.string().optional() }) },
     async (args): Promise<ToolResult> => {
       try {
         if ((args.design === undefined) === (args.link === undefined)) throw new Error(TEXT.link.exactlyOne);
@@ -157,6 +158,7 @@ export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
     'glass_presets',
     {
       title: 'Glass Studio: cloud library',
+      annotations: HINTS.presets,
       description: PRESETS_DESCRIPTION,
       inputSchema: z.object({
         action: z.enum(['list', 'get', 'save']),

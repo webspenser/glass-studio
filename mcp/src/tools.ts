@@ -3,7 +3,7 @@ import * as z from 'zod/v4';
 import { writeOutput } from './files.ts';
 import type { Config } from './paths.ts';
 import { listPresets, savePreset } from './presets.ts';
-import { TEXT, linkLines, optionsLines, renderLines, kb } from '../../shared/toolText.ts';
+import { HINTS, TEXT, linkLines, optionsLines, renderLines, kb } from '../../shared/toolText.ts';
 
 /**
  * The Glass Studio tools. Design logic lives in the app's render page; a
@@ -67,6 +67,7 @@ export function registerTools(server: McpServer, deps: { cfg: Config; studio: St
     'glass_options',
     {
       title: TEXT.options.title,
+      annotations: HINTS.reads,
       description: TEXT.options.description,
       inputSchema: z.object({}),
     },
@@ -87,6 +88,7 @@ export function registerTools(server: McpServer, deps: { cfg: Config; studio: St
     'glass_render',
     {
       title: TEXT.render.title,
+      annotations: HINTS.renders,
       description: TEXT.render.description,
       inputSchema: z.object({
         designs: z.array(design).min(1).max(6).describe(TEXT.render.designs),
@@ -118,6 +120,7 @@ export function registerTools(server: McpServer, deps: { cfg: Config; studio: St
     'glass_render_video',
     {
       title: 'Glass Studio: render a video loop',
+      annotations: HINTS.renders,
       description:
         'Render one design as a seamless MP4 loop (H.264, 30 fps). Takes around twenty seconds. The file is written to disk; the result gives its path, a link to the design, and a preview frame. Motion is turned on if the design has it off.',
       inputSchema: z.object({ design, outputDir, preview }),
@@ -146,6 +149,7 @@ export function registerTools(server: McpServer, deps: { cfg: Config; studio: St
     'glass_link',
     {
       title: TEXT.link.title,
+      annotations: HINTS.reads,
       description: TEXT.link.description,
       inputSchema: z.object({ design: design.optional(), link: z.string().optional() }),
     },
@@ -166,6 +170,7 @@ export function registerTools(server: McpServer, deps: { cfg: Config; studio: St
     'glass_presets',
     {
       title: TEXT.presets.title,
+      annotations: HINTS.presets,
       description: TEXT.presets.description,
       inputSchema: z.object({
         action: z.enum(['list', 'get', 'save']),

@@ -22,7 +22,7 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
   const origin = new URL(request.url).origin;
   const handler = createMcpHandler(
     () => {
-      const server = new McpServer({ name: 'glass-studio', version: '1.0.0' });
+      const server = new McpServer({ name: 'glass-studio', title: 'Glass Studio', version: '1.0.0' });
       registerHostedTools(server, {
         origin,
         renderer: labRenderer(env.BROWSER),

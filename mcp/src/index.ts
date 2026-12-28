@@ -35,7 +35,7 @@ const studio: Studio = {
   },
 };
 
-const server = new McpServer({ name: 'glass-studio', version: '1.0.0' });
+const server = new McpServer({ name: 'glass-studio', title: 'Glass Studio', version: '1.0.0' });
 registerTools(server, { cfg, studio });
 
 // When the client goes away, the browser must go with it.

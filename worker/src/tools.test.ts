@@ -46,6 +46,19 @@ describe('the hosted tools', () => {
     expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_presets', 'glass_render']);
   });
 
+  it('each tool says whether it only reads and whether a repeat is safe', async () => {
+    const { client } = await setup();
+    const { tools } = await client.listTools();
+    const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
+    const reads = { readOnlyHint: true, openWorldHint: false };
+    expect(hints.glass_options).toEqual(reads);
+    expect(hints.glass_link).toEqual(reads);
+    // A render makes new files every time and counts against the daily limit.
+    expect(hints.glass_render).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+    // Saving with overwrite replaces a preset; saving the same thing twice changes nothing more.
+    expect(hints.glass_presets).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+  });
+
   it('the design input matches the shared schema', async () => {
     const { client } = await setup();
     const { tools } = await client.listTools();

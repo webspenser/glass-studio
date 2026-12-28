@@ -15,7 +15,7 @@ const initialize = (headers: Record<string, string> = {}) =>
   });
 
 /** The JSON-RPC message of a response, whether it came as JSON or as an event stream. */
-async function rpc(res: Response): Promise<{ result?: { serverInfo?: { name: string } } }> {
+async function rpc(res: Response): Promise<{ result?: { serverInfo?: { name: string; title?: string } } }> {
   const body = await res.text();
   if (res.headers.get('Content-Type')?.includes('text/event-stream')) {
     const data = body.split('\n').find((l) => l.startsWith('data: '))!;
@@ -35,7 +35,10 @@ describe('/mcp', () => {
   it('an authorized initialize answers with the server name glass-studio', async () => {
     const res = await handleMcp(initialize(), fakeEnv(), ctx, async () => ({ tokenId: 't' }));
     expect(res.status).toBe(200);
-    expect((await rpc(res)).result?.serverInfo?.name).toBe('glass-studio');
+    const info = (await rpc(res)).result?.serverInfo;
+    expect(info?.name).toBe('glass-studio');
+    // The title is what a client shows a person; the name stays a plain id.
+    expect(info?.title).toBe('Glass Studio');
   });
 });
 
