@@ -58,7 +58,7 @@ describe('tools', () => {
   it('are the five documented ones', async () => {
     const { client } = await setup();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_presets', 'glass_render', 'glass_render_video']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_preset_save', 'glass_presets', 'glass_render', 'glass_render_video']);
   });
 
   it('each tool says whether it only reads and whether a repeat is safe', async () => {
@@ -71,7 +71,8 @@ describe('tools', () => {
     expect(hints.glass_link).toEqual(reads);
     expect(hints.glass_render).toEqual(renders);
     expect(hints.glass_render_video).toEqual(renders);
-    expect(hints.glass_presets).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+    expect(hints.glass_presets).toEqual(reads);
+    expect(hints.glass_preset_save).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
   });
 
   it('the design input matches the shared schema', async () => {
@@ -87,7 +88,7 @@ describe('tools', () => {
 describe('glass_options', () => {
   it('lists the choices, saved presets and the guide as text', async () => {
     const { call, cfg } = await setup();
-    await call('glass_presets', { action: 'save', name: 'Mine', design: {} });
+    await call('glass_preset_save', { name: 'Mine', design: {} });
     const r = await call('glass_options');
     const text = texts(r).join('\n');
     for (const piece of ['hero', 'cove', 'lumen', 'orb', 'Starter one', 'Mine', 'glass.slatWidth', cfg.presetDir]) expect(text).toContain(piece);
@@ -165,7 +166,7 @@ describe('glass_render', () => {
 
   it('hands saved presets to the page', async () => {
     const { call, calls } = await setup();
-    await call('glass_presets', { action: 'save', name: 'Mine', design: {} });
+    await call('glass_preset_save', { name: 'Mine', design: {} });
     calls.length = 0;
     await call('glass_render', { designs: [{ start: { preset: 'Mine' } }] });
     expect(Object.keys(calls[0].args[1] as object)).toEqual(['Mine']);
@@ -206,9 +207,16 @@ describe('glass_link', () => {
 });
 
 describe('glass_presets', () => {
+  it('the reading tool no longer saves', async () => {
+    const { call } = await setup();
+    const tried = await call('glass_presets', { action: 'save', name: 'Sneaky', design: {} }).catch(() => ({ isError: true }));
+    expect(tried.isError).toBe(true);
+    expect(texts(await call('glass_presets', { action: 'list' })).join('\n')).not.toContain('Sneaky');
+  });
+
   it('saves under the given name, lists it, and gets it back', async () => {
     const { call, cfg } = await setup();
-    const saved = texts(await call('glass_presets', { action: 'save', name: 'Blog Cover', design: { name: 'ignored' } })).join('\n');
+    const saved = texts(await call('glass_preset_save', { name: 'Blog Cover', design: { name: 'ignored' } })).join('\n');
     expect(saved).toContain(join(cfg.presetDir, 'blog-cover.json'));
     expect(JSON.parse(await readFile(join(cfg.presetDir, 'blog-cover.json'), 'utf8')).name).toBe('Blog Cover');
     expect(texts(await call('glass_presets', { action: 'list' })).join('\n')).toContain('Blog Cover');
@@ -217,17 +225,17 @@ describe('glass_presets', () => {
 
   it('replaces a preset only when told to', async () => {
     const { call } = await setup();
-    await call('glass_presets', { action: 'save', name: 'A', design: {} });
-    const again = await call('glass_presets', { action: 'save', name: 'A', design: {} });
+    await call('glass_preset_save', { name: 'A', design: {} });
+    const again = await call('glass_preset_save', { name: 'A', design: {} });
     expect(again.isError).toBe(true);
     expect(texts(again)[0]).toBe('A preset named "A" already exists. Pass overwrite to replace it.');
-    expect((await call('glass_presets', { action: 'save', name: 'A', design: {}, overwrite: true })).isError).not.toBe(true);
+    expect((await call('glass_preset_save', { name: 'A', design: {}, overwrite: true })).isError).not.toBe(true);
   });
 
   it('says what is missing', async () => {
     const { call } = await setup();
-    expect((await call('glass_presets', { action: 'save', design: {} })).isError).toBe(true);
-    expect((await call('glass_presets', { action: 'save', name: 'A' })).isError).toBe(true);
+    expect((await call('glass_preset_save', { design: {} })).isError).toBe(true);
+    expect((await call('glass_preset_save', { name: 'A' })).isError).toBe(true);
     expect((await call('glass_presets', { action: 'get' })).isError).toBe(true);
   });
 });

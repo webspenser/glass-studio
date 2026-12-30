@@ -25,10 +25,16 @@ export const TEXT = {
   presets: {
     title: 'Glass Studio: preset folder',
     description:
-      'The preset folder holds named designs as JSON files, the same files the Glass Studio site exports and imports. action "list" names them; "get" returns one design as JSON; "save" stores a design request under a name (pass overwrite to replace an existing one).',
-    name: 'Preset name (get, save)',
-    design: 'The design to save (save)',
-    overwrite: 'Replace an existing preset of the same name (save)',
+      'The preset folder holds named designs as JSON files, the same files the Glass Studio site exports and imports. action "list" names them; "get" returns one design as JSON. Nothing is changed. To store one, use glass_preset_save.',
+    name: 'Preset name (get)',
+  },
+  presetSave: {
+    title: 'Glass Studio: save a preset',
+    description:
+      'Store a design request in the preset folder under a name, as a JSON file the Glass Studio site can import. An existing preset of that name is kept unless overwrite is true.',
+    name: 'Preset name',
+    design: 'The design to save',
+    overwrite: 'Replace an existing preset of the same name',
   },
   design: {
     start: 'Where the design starts. Default: the first starter preset.',
@@ -50,12 +56,12 @@ export const TEXT = {
  * reaches outside Glass Studio, so none is "open world".
  */
 export const HINTS = {
-  /** Reads only: options, links. */
+  /** Reads only: options, links, listing and reading presets. */
   reads: { readOnlyHint: true, openWorldHint: false },
   /** Makes new files on every call, so a repeat costs time and, when hosted, daily allowance. */
   renders: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   /** Saving with overwrite replaces a preset; saving the same thing again changes nothing more. */
-  presets: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  saves: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 } as const;
 
 /** A file size for people: kilobytes below a megabyte, megabytes above. */

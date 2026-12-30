@@ -162,7 +162,7 @@ await check('4 a link copied from the site renders to the site’s own export', 
 });
 
 await check('5 presets move between the folder and the site', async () => {
-  const saved = textOf(ok(await call('glass_presets', { action: 'save', name: 'Accept One', design: { start: { preset: starters[2] }, changes: { glass: { slatWidth: 37 } } } }), 'save'));
+  const saved = textOf(ok(await call('glass_preset_save', { name: 'Accept One', design: { start: { preset: starters[2] }, changes: { glass: { slatWidth: 37 } } } }), 'save'));
   const file = join(presetDir, 'accept-one.json');
   expect(saved.includes(file), 'save did not report the file');
   const onDisk = await readFile(file, 'utf8');
@@ -187,7 +187,7 @@ await check('5 presets move between the folder and the site', async () => {
   const { files } = await serverRender([{ start: { preset: 'From The Site' } }]);
   expect(siteVersion.equals(files[0]), 'render from the dropped preset differs from the site export');
   // Saving over it needs overwrite
-  expect((await call('glass_presets', { action: 'save', name: 'Accept One', design: {} })).isError === true, 'overwrote without being asked');
+  expect((await call('glass_preset_save', { name: 'Accept One', design: {} })).isError === true, 'overwrote without being asked');
 });
 
 await check('6 six designs in one call: six files, six previews, little text', async () => {

@@ -71,7 +71,10 @@ const design = z
   .strict();
 
 const PRESETS_DESCRIPTION =
-  'The cloud library holds named designs, shared with the Cloud library panel on the Glass Studio site. action "list" names them; "get" returns one design as JSON; "save" stores a design request under a name (pass overwrite to replace an existing one).';
+  'The cloud library holds named designs, shared with the Cloud library panel on the Glass Studio site. action "list" names them; "get" returns one design as JSON. Nothing is changed. To store one, use glass_preset_save.';
+
+const PRESET_SAVE_DESCRIPTION =
+  'Store a design request in the cloud library under a name, where the Glass Studio site and later calls can use it. An existing preset of that name is kept unless overwrite is true.';
 
 const RENDER_DESCRIPTION =
   'Render one to three designs as images. Each full-size file is stored for 30 days; the result gives its download link, a link that opens the same design on the Glass Studio site, and a small preview to look at. To tweak a result, send a new design whose start is { link: <that link> } plus the changes. Rendering runs in the cloud without a GPU: allow about 10 seconds for a link preview, 25 for a web hero or story, 45 for cover art.';
@@ -158,13 +161,11 @@ export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
     'glass_presets',
     {
       title: 'Glass Studio: cloud library',
-      annotations: HINTS.presets,
+      annotations: HINTS.reads,
       description: PRESETS_DESCRIPTION,
       inputSchema: z.object({
-        action: z.enum(['list', 'get', 'save']),
+        action: z.enum(['list', 'get']),
         name: z.string().optional().describe(TEXT.presets.name),
-        design: design.optional().describe(TEXT.presets.design),
-        overwrite: z.boolean().optional().describe(TEXT.presets.overwrite),
       }),
     },
     async (args): Promise<ToolResult> => {
@@ -176,11 +177,32 @@ export function registerHostedTools(server: McpServer, deps: HostedDeps): void {
         }
         const name = args.name?.trim();
         if (!name) throw new Error('Give the preset "name".');
-        if (args.action === 'get') {
-          const { state } = await resolveRequest({ start: { preset: name } }, presets);
-          return { content: [text(JSON.stringify(state, null, 2))] };
-        }
+        const { state } = await resolveRequest({ start: { preset: name } }, presets);
+        return { content: [text(JSON.stringify(state, null, 2))] };
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'glass_preset_save',
+    {
+      title: 'Glass Studio: save to the cloud library',
+      annotations: HINTS.saves,
+      description: PRESET_SAVE_DESCRIPTION,
+      inputSchema: z.object({
+        name: z.string().optional().describe(TEXT.presetSave.name),
+        design: design.optional().describe(TEXT.presetSave.design),
+        overwrite: z.boolean().optional().describe(TEXT.presetSave.overwrite),
+      }),
+    },
+    async (args): Promise<ToolResult> => {
+      try {
+        const name = args.name?.trim();
+        if (!name) throw new Error('Give the preset "name".');
         if (args.design === undefined) throw new Error('Give the "design" to save.');
+        const presets = await saved();
         const { state, notes } = await resolveRequest({ ...(args.design as DesignRequest), name }, presets);
         await savePreset({ ...state, name }, args.overwrite === true);
         return { content: [text([`Saved preset "${name}" to the cloud library.`, ...linkLines({ link: await designLink(state, siteUrl), notes })].join('\n'))] };

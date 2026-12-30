@@ -43,7 +43,7 @@ describe('the hosted tools', () => {
   it('the tool list now has presets', async () => {
     const { client } = await setup();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_presets', 'glass_render']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['glass_link', 'glass_options', 'glass_preset_save', 'glass_presets', 'glass_render']);
   });
 
   it('each tool says whether it only reads and whether a repeat is safe', async () => {
@@ -56,7 +56,8 @@ describe('the hosted tools', () => {
     // A render makes new files every time and counts against the daily limit.
     expect(hints.glass_render).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
     // Saving with overwrite replaces a preset; saving the same thing twice changes nothing more.
-    expect(hints.glass_presets).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+    expect(hints.glass_presets).toEqual(reads);
+    expect(hints.glass_preset_save).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
   });
 
   it('the design input matches the shared schema', async () => {
@@ -225,9 +226,16 @@ describe('glass_render', () => {
 });
 
 describe('glass_presets', () => {
+  it('the reading tool no longer saves', async () => {
+    const { call } = await setup();
+    const tried = await call('glass_presets', { action: 'save', name: 'Sneaky', design: {} }).catch(() => ({ isError: true }));
+    expect(tried.isError).toBe(true);
+    expect(texts(await call('glass_presets', { action: 'list' })).join('\n')).not.toContain('Sneaky');
+  });
+
   it('save then get returns the same design', async () => {
     const { call } = await setup();
-    const saved = await call('glass_presets', { action: 'save', name: 'Blog Cover', design: { name: 'ignored', format: 'og', changes: { glass: { slatWidth: 41 } } } });
+    const saved = await call('glass_preset_save', { name: 'Blog Cover', design: { name: 'ignored', format: 'og', changes: { glass: { slatWidth: 41 } } } });
     expect(saved.isError).toBeFalsy();
     expect(texts(saved)[0]).toMatch(/^Saved preset "Blog Cover" to the cloud library\.\nOpen on the site: https:\/\/example\.test\/#d=1\./);
     expect(texts(await call('glass_presets', { action: 'list' }))[0]).toBe('Cloud library\nSaved presets: Blog Cover');
@@ -244,24 +252,24 @@ describe('glass_presets', () => {
 
   it('save without overwrite onto an existing name fails with the reason', async () => {
     const { call } = await setup();
-    await call('glass_presets', { action: 'save', name: 'A', design: {} });
-    const again = await call('glass_presets', { action: 'save', name: 'A', design: {} });
+    await call('glass_preset_save', { name: 'A', design: {} });
+    const again = await call('glass_preset_save', { name: 'A', design: {} });
     expect(again.isError).toBe(true);
     expect(texts(again)[0]).toBe('A preset named "A" already exists. Pass overwrite to replace it.');
-    expect((await call('glass_presets', { action: 'save', name: 'A', design: {}, overwrite: true })).isError).toBeFalsy();
+    expect((await call('glass_preset_save', { name: 'A', design: {}, overwrite: true })).isError).toBeFalsy();
   });
 
   it('get and save need a name, save needs a design, and none of it opens a browser', async () => {
     const { call, renderer } = await setup();
     expect(texts(await call('glass_presets', { action: 'get' }))[0]).toBe('Give the preset "name".');
-    expect(texts(await call('glass_presets', { action: 'save', name: 'A' }))[0]).toBe('Give the "design" to save.');
+    expect(texts(await call('glass_preset_save', { name: 'A' }))[0]).toBe('Give the "design" to save.');
     expect((await call('glass_presets', { action: 'get', name: 'Nothing' })).isError).toBe(true);
     expect(renderer.opened).toBe(0);
   });
 
   it('a design can start from a cloud preset', async () => {
     const { call } = await setup();
-    await call('glass_presets', { action: 'save', name: 'Mine', design: { changes: { glass: { slatWidth: 27 } } } });
+    await call('glass_preset_save', { name: 'Mine', design: { changes: { glass: { slatWidth: 27 } } } });
     const linked = await call('glass_link', { design: { start: { preset: 'Mine' } } });
     const link = texts(linked)[0].split('\n')[0].replace('Open on the site: ', '');
     expect(JSON.parse(texts(await call('glass_link', { link }))[0]).glass.slatWidth).toBe(27);
@@ -271,7 +279,7 @@ describe('glass_presets', () => {
 
   it('glass_options lists cloud presets as saved', async () => {
     const { call } = await setup();
-    await call('glass_presets', { action: 'save', name: 'Mine', design: {} });
+    await call('glass_preset_save', { name: 'Mine', design: {} });
     expect(texts(await call('glass_options'))[0]).toContain('Saved presets (cloud library): Mine');
   });
 });

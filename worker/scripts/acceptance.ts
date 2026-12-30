@@ -124,7 +124,7 @@ await check('6 a revoked token is refused', async () => {
 
 await check('7 a preset saves, lists, reads back, and a render can start from it', async () => {
   const name = 'Acceptance preset';
-  const saved = await call('glass_presets', { action: 'save', name, overwrite: true, design: { format: 'og', changes: { glass: { slatWidth: 27 } } } });
+  const saved = await call('glass_preset_save', { name, overwrite: true, design: { format: 'og', changes: { glass: { slatWidth: 27 } } } });
   expect(!saved.isError, texts(saved).join(' '));
   expect(texts(await call('glass_presets', { action: 'list' }))[0].includes(name), 'the preset is not listed');
   const got = JSON.parse(texts(await call('glass_presets', { action: 'get', name }))[0]);

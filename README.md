@@ -163,7 +163,8 @@ Settings, as environment variables (add `--env NAME=value` before the `--` in `c
 - `glass_render` renders one to six designs as images.
 - `glass_render_video` renders one design as an MP4 loop (about twenty seconds for 8 s at 1920 × 1080).
 - `glass_link` makes a link from a design, or reads the design a link holds.
-- `glass_presets` lists, reads and saves presets in the preset folder.
+- `glass_presets` lists and reads presets in the preset folder; it changes nothing.
+- `glass_preset_save` saves a design there under a name. It replaces an existing preset only with `overwrite`.
 
 A design is described by a short request: where to start (a preset, a link, a quick look, or a whole design), a format, and only the settings to change. Each result carries a link; passing that link as the next request's start, with a few changes, is how an agent tweaks a design.
 
@@ -197,7 +198,8 @@ The developer page shows these with the right address filled in.
 - `glass_options` lists formats, quick looks, starter presets, cloud presets, and the guide to every setting.
 - `glass_render` renders one to three designs. Each result has a download link for the full-size file, a link that opens the design on the site, and a small preview.
 - `glass_link` makes a link from a design, or reads the design a link holds.
-- `glass_presets` lists, reads and saves presets in the cloud library.
+- `glass_presets` lists and reads presets in the cloud library; it changes nothing.
+- `glass_preset_save` saves a design there under a name. It replaces an existing preset only with `overwrite`.
 
 Design requests are the same as the local server's.
 
@@ -208,7 +210,7 @@ Design requests are the same as the local server's.
 - **Files** are kept for 30 days behind an unguessable link. Anyone with the link can fetch the file; nothing else about the server is reachable without a token.
 - **Limit.** Each token can render 200 designs a day (UTC). Designs that fail count.
 - **Tokens** are stored only as a hash and cannot be read back. Revoking takes effect within about a minute. At most 20 tokens exist at once.
-- **Cloud library.** Presets saved through `glass_presets`, or from the site's **Presets → Cloud library** folder, are shared between the two. The folder shows only a sign-in button until you are signed in to the developer page. Names that differ only in case or punctuation are the same preset.
+- **Cloud library.** Presets saved through `glass_preset_save`, or from the site's **Presets → Cloud library** folder, are shared between the two. The folder shows only a sign-in button until you are signed in to the developer page. Names that differ only in case or punctuation are the same preset.
 - **Experimental browser.** WebGL is only available in Cloudflare's "lab" browser sessions, which Cloudflare labels experimental. If Cloudflare changes or withdraws them, `glass_render` answers `Cloud rendering is unavailable right now.` and everything else keeps working. The local server is not affected.
 
 ### Setting up Cloudflare Access (once per Worker)

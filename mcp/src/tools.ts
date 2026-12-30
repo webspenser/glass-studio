@@ -170,13 +170,11 @@ export function registerTools(server: McpServer, deps: { cfg: Config; studio: St
     'glass_presets',
     {
       title: TEXT.presets.title,
-      annotations: HINTS.presets,
+      annotations: HINTS.reads,
       description: TEXT.presets.description,
       inputSchema: z.object({
-        action: z.enum(['list', 'get', 'save']),
+        action: z.enum(['list', 'get']),
         name: z.string().optional().describe(TEXT.presets.name),
-        design: design.optional().describe(TEXT.presets.design),
-        overwrite: z.boolean().optional().describe(TEXT.presets.overwrite),
       }),
     },
     async (args) => {
@@ -190,11 +188,32 @@ export function registerTools(server: McpServer, deps: { cfg: Config; studio: St
         }
         const name = args.name?.trim();
         if (!name) throw new Error('Give the preset "name".');
-        if (args.action === 'get') {
-          const r = await studio.call('resolve', { start: { preset: name } }, presets, cfg.siteUrl);
-          return finish({ content: [text(JSON.stringify(r.state, null, 2))] });
-        }
+        const r = await studio.call('resolve', { start: { preset: name } }, presets, cfg.siteUrl);
+        return finish({ content: [text(JSON.stringify(r.state, null, 2))] });
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'glass_preset_save',
+    {
+      title: TEXT.presetSave.title,
+      annotations: HINTS.saves,
+      description: TEXT.presetSave.description,
+      inputSchema: z.object({
+        name: z.string().optional().describe(TEXT.presetSave.name),
+        design: design.optional().describe(TEXT.presetSave.design),
+        overwrite: z.boolean().optional().describe(TEXT.presetSave.overwrite),
+      }),
+    },
+    async (args) => {
+      try {
+        const name = args.name?.trim();
+        if (!name) throw new Error('Give the preset "name".');
         if (args.design === undefined) throw new Error('Give the "design" to save.');
+        const { presets } = await saved();
         const r = await studio.call('resolve', { ...args.design, name }, presets, cfg.siteUrl);
         const path = await savePreset(cfg.presetDir, { ...r.state, name }, args.overwrite === true);
         return finish({ content: [text([`Saved preset "${name}": ${path}`, ...linkLines(r)].join('\n'))] });
